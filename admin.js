@@ -1,0 +1,966 @@
+/* =========================================================
+   INTERNAL ADMIN PORTAL — HOÀNG LONG ĐỨC HIẾU
+   - Car Wash Logging, Service & Pricing Editor,
+     Hoàng Sơn Parts Uploader, Import/Export Inventory,
+     CSV/Excel & JSON Export, Supabase Cloud Sync Setup
+   ========================================================= */
+
+(() => {
+  const Store = window.HLDHStore;
+  const { CAR_TYPES, CARE_CAT_NAMES } = Store;
+
+  let isUnlocked = false;
+  let uploadedPartImg = "./assets/parts-brake.jpg";
+  let partSearchFilter = "";
+  let txTypeFilter = "all";
+
+  function formatVND(amount) {
+    return new Intl.NumberFormat("vi-VN").format(Number(amount) || 0) + "đ";
+  }
+
+  function formatDateTime(iso) {
+    const d = new Date(iso);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+  }
+
+  function escapeHTML(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+  }
+
+  function notifySyncOutcome(baseMsg, res) {
+    if (!Store.getCloudConfig().enabled) {
+      showToast(baseMsg);
+      return;
+    }
+    if (res?.cloudSynced) {
+      showToast(`${baseMsg} · Đã đồng bộ lên Cloud!`);
+    } else if (res?.reason === "no_auth") {
+      showToast(`${baseMsg} (Lưu trên máy — Hãy đăng nhập Cloud ở tab Đồng bộ Cloud để đẩy lên mạng)`);
+    } else if (res?.reason && res.reason !== "local") {
+      showToast(`${baseMsg} (Lỗi đồng bộ Cloud: ${res.reason})`);
+    } else {
+      showToast(baseMsg);
+    }
+  }
+
+  // ================= THEME =================
+  function applyTheme(t) {
+    const valid = t === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", valid);
+    document.getElementById("admThemeLabel").textContent = valid === "dark" ? "Sáng" : "Tối";
+  }
+  applyTheme(Store.getTheme());
+
+  document.getElementById("admThemeToggle")?.addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    Store.setTheme(next);
+    applyTheme(next);
+  });
+
+  // ================= AUTH GATE =================
+  const pinGate = document.getElementById("pinGate");
+  const adminWorkspace = document.getElementById("adminWorkspace");
+  const pinForm = document.getElementById("pinForm");
+  const pinInput = document.getElementById("pinInput");
+  const pinError = document.getElementById("pinError");
+  const logoutBtn = document.getElementById("admLogoutBtn");
+
+  async function unlockAdmin() {
+    isUnlocked = true;
+    pinGate.hidden = true;
+    adminWorkspace.hidden = false;
+    logoutBtn.hidden = false;
+
+    try {
+      await Store.syncFromCloud({ includeTransactions: true });
+    } catch {
+      // stay local if offline or not configured
+    }
+    renderAll();
+  }
+
+  pinForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (pinInput.value.trim() === Store.getPin()) {
+      pinError.hidden = true;
+      unlockAdmin();
+      showToast("Đã mở Cổng Quản Lý Nội Bộ");
+    } else {
+      pinError.hidden = false;
+      pinInput.select();
+    }
+  });
+
+  logoutBtn?.addEventListener("click", () => {
+    isUnlocked = false;
+    adminWorkspace.hidden = true;
+    pinGate.hidden = false;
+    logoutBtn.hidden = true;
+    pinInput.value = "";
+    pinInput.focus();
+  });
+
+  // ================= TAB NAVIGATION =================
+  function switchTab(tabId) {
+    document.querySelectorAll(".adm-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tabId));
+    document.querySelectorAll(".adm-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabId}`));
+  }
+
+  document.querySelector(".adm-tabs")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".adm-tab");
+    if (btn) switchTab(btn.dataset.tab);
+  });
+
+  // ================= SYNC BADGE =================
+  function updateSyncBadge() {
+    const badge = document.getElementById("syncStatusBadge");
+    const cfg = Store.getCloudConfig();
+    const sess = Store.getCloudSession();
+    if (!badge) return;
+    if (cfg.enabled && sess) {
+      badge.textContent = `Cloud Đã kết nối · ${sess.user?.email || "Admin"}`;
+      badge.classList.add("cloud-on");
+    } else if (cfg.enabled) {
+      badge.textContent = "Cloud Sẵn sàng (Chưa đăng nhập Admin)";
+      badge.classList.remove("cloud-on");
+    } else {
+      badge.textContent = "Cục bộ · Tự đồng bộ cùng máy";
+      badge.classList.remove("cloud-on");
+    }
+  }
+
+  // ================= RENDER DASHBOARD & TRANSACTIONS =================
+  function renderDashboard() {
+    const txs = Store.getTransactions();
+    const parts = Store.getParts();
+    const care = Store.getCareProducts();
+
+    const washTxs = txs.filter((t) => t.txType === "wash");
+    const expTxs = txs.filter((t) => t.txType === "export");
+    const impTxs = txs.filter((t) => t.txType === "import");
+
+    const washRev = washTxs.reduce((s, t) => s + (t.totalAmount || 0), 0);
+    const expRev = expTxs.reduce((s, t) => s + (t.totalAmount || 0), 0);
+    const expQty = expTxs.reduce((s, t) => s + (t.quantity || 0), 0);
+    const impCost = impTxs.reduce((s, t) => s + (t.totalAmount || 0), 0);
+    const impQty = impTxs.reduce((s, t) => s + (t.quantity || 0), 0);
+
+    const totalStock = parts.reduce((s, p) => s + (Number(p.stockQty) || 0), 0) + care.reduce((s, c) => s + (Number(c.stockQty) || 0), 0);
+    const lowCount = parts.filter((p) => (Number(p.stockQty) || 0) <= 2).length + care.filter((c) => (Number(c.stockQty) || 0) <= 3).length;
+
+    document.getElementById("kpiWashCount").textContent = washTxs.length;
+    document.getElementById("kpiWashRev").textContent = `Thu rửa & DV: ${formatVND(washRev)}`;
+    document.getElementById("kpiExportCount").textContent = expQty;
+    document.getElementById("kpiExportRev").textContent = `Doanh thu xuất: ${formatVND(expRev)}`;
+    document.getElementById("kpiImportCount").textContent = impQty;
+    document.getElementById("kpiImportCost").textContent = `Chi nhập hàng: ${formatVND(impCost)}`;
+    document.getElementById("kpiTotalStock").textContent = totalStock;
+    document.getElementById("kpiLowStockNote").textContent = `${parts.length} phụ tùng · ${care.length} đồ chăm sóc (${lowCount} sắp hết)`;
+
+    const filteredTxs = txs.filter((t) => txTypeFilter === "all" || t.txType === txTypeFilter);
+    const tbody = document.getElementById("recentTxBody");
+    const typeBadges = {
+      wash: `<span class="badge badge-wash">Rửa / DV</span>`,
+      import: `<span class="badge badge-import">Nhập kho</span>`,
+      export: `<span class="badge badge-export">Xuất / Bán</span>`,
+    };
+
+    tbody.innerHTML = filteredTxs.length
+      ? filteredTxs
+          .slice(0, 60)
+          .map(
+            (t) => `
+          <tr>
+            <td>${formatDateTime(t.createdAt)}</td>
+            <td>${typeBadges[t.txType] || escapeHTML(t.txType)}</td>
+            <td><strong>${escapeHTML(t.itemName)}</strong>${t.itemCode ? ` <span class="sku-pill">${escapeHTML(t.itemCode)}</span>` : ""}</td>
+            <td>${t.txType === "wash" ? escapeHTML(t.carType || "-") : `x${t.quantity}`}</td>
+            <td><strong>${formatVND(t.totalAmount)}</strong></td>
+            <td>${escapeHTML(t.note || "-")}</td>
+            <td><button type="button" class="mini-btn del" data-del-tx="${escapeHTML(t.id)}">Xóa</button></td>
+          </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="7" class="muted">Chưa có giao dịch nào được ghi nhận.</td></tr>`;
+  }
+
+  document.getElementById("txFilterSelect")?.addEventListener("change", (e) => {
+    txTypeFilter = e.target.value;
+    renderDashboard();
+  });
+
+  // ================= WASHED CARS & CUSTOM SERVICES =================
+  function renderCarsPanel() {
+    const washTxs = Store.getTransactions().filter((t) => t.txType === "wash");
+    const breakdownEl = document.getElementById("washBreakdownList");
+    breakdownEl.innerHTML = Object.entries(CAR_TYPES)
+      .map(([key, info]) => {
+        const matched = washTxs.filter((t) => t.carType.toLowerCase() === info.label.toLowerCase() && t.itemId === `wash_${key}`);
+        const sum = matched.reduce((s, t) => s + (t.totalAmount || 0), 0);
+        return `
+        <div class="breakdown-row">
+          <div><strong>${escapeHTML(info.label)}</strong> <span class="muted">(${formatVND(info.washPrice)}/xe)</span></div>
+          <div><strong>${matched.length} xe</strong> · ${formatVND(sum)}</div>
+        </div>`;
+      })
+      .join("");
+
+    const tbody = document.getElementById("washHistoryBody");
+    tbody.innerHTML = washTxs.length
+      ? washTxs
+          .slice(0, 40)
+          .map(
+            (t) => `
+          <tr>
+            <td>${formatDateTime(t.createdAt)}</td>
+            <td><strong>${escapeHTML(t.itemName)}</strong> (${escapeHTML(t.carType || "-")})</td>
+            <td><strong>${formatVND(t.totalAmount)}</strong></td>
+            <td>${escapeHTML(t.note || "-")}</td>
+            <td><button type="button" class="mini-btn del" data-del-tx="${escapeHTML(t.id)}">✕</button></td>
+          </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="5" class="muted">Chưa ghi nhận lượt rửa xe nào.</td></tr>`;
+  }
+
+  document.getElementById("quickWashGrid")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-car-wash]");
+    if (!btn) return;
+    const key = btn.dataset.carWash;
+    const car = CAR_TYPES[key];
+    if (!car) return;
+
+    const services = Store.getServices();
+    const washSvc = services.find((s) => s.id === "wash");
+    const price = Number(washSvc?.prices?.[key]) || car.washPrice;
+    const plate = document.getElementById("washPlateInput").value.trim().toUpperCase();
+
+    const res = await Store.recordTransaction({
+      txType: "wash",
+      division: "duc-hieu",
+      itemId: `wash_${key}`,
+      itemName: "Rửa xe tiêu chuẩn",
+      carType: car.label,
+      quantity: 1,
+      unitPrice: price,
+      note: plate,
+    });
+    document.getElementById("washPlateInput").value = "";
+    renderAll();
+    notifySyncOutcome(`Đã ghi nhận +1 xe ${car.label} (${formatVND(price)})`, res);
+  });
+
+  document.getElementById("customServiceLogForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const division = document.getElementById("logSvcDivision").value;
+    const carType = document.getElementById("logSvcCarType").value;
+    const name = document.getElementById("logSvcName").value.trim();
+    const amount = parseInt(document.getElementById("logSvcAmount").value, 10) || 0;
+    const note = document.getElementById("logSvcNote").value.trim();
+    if (!name) return;
+
+    const res = await Store.recordTransaction({
+      txType: "wash",
+      division,
+      itemId: `svc_${Date.now()}`,
+      itemName: name,
+      carType,
+      quantity: 1,
+      unitPrice: amount,
+      note,
+    });
+    e.target.reset();
+    renderAll();
+    notifySyncOutcome(`Đã ghi nhận dịch vụ: ${name}`, res);
+  });
+
+  document.getElementById("clearWashTxBtn")?.addEventListener("click", async () => {
+    if (!confirm("Xóa toàn bộ lịch sử xe đã rửa & dịch vụ?")) return;
+    await Store.clearTransactions("wash");
+    renderAll();
+    showToast("Đã xóa lịch sử rửa xe");
+  });
+
+  // ================= SERVICES & PRICING CRUD =================
+  function renderServicesPanel() {
+    const list = Store.getServices();
+    const tbody = document.getElementById("adminServicesBody");
+    tbody.innerHTML = list
+      .map(
+        (s) => `
+      <tr>
+        <td><strong>${escapeHTML(s.name)}</strong><div class="muted small-txt">${escapeHTML(s.categoryLabel)}</div></td>
+        <td>${formatVND(s.prices?.sedan)} / ${formatVND(s.prices?.suv)}</td>
+        <td>${formatVND(s.prices?.mpv)} / ${formatVND(s.prices?.pickup)}</td>
+        <td>${escapeHTML(s.time || "-")}</td>
+        <td class="tbl-actions">
+          <button type="button" class="mini-btn" data-edit-svc="${escapeHTML(s.id)}">Sửa giá</button>
+          ${s.id !== "wash" ? `<button type="button" class="mini-btn del" data-del-svc="${escapeHTML(s.id)}">Xóa</button>` : ""}
+        </td>
+      </tr>`
+      )
+      .join("");
+  }
+
+  function resetSvcForm() {
+    document.getElementById("serviceForm").reset();
+    document.getElementById("editSvcId").value = "";
+    document.getElementById("svcFormHeading").textContent = "Thêm hoặc Cập nhật Dịch vụ & Bảng giá";
+    document.getElementById("submitSvcBtn").textContent = "Lưu dịch vụ lên Web Khách";
+    document.getElementById("cancelSvcEditBtn").hidden = true;
+  }
+
+  document.getElementById("cancelSvcEditBtn")?.addEventListener("click", resetSvcForm);
+
+  document.getElementById("serviceForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const editId = document.getElementById("editSvcId").value;
+    const existing = Store.getServices().find((s) => s.id === editId);
+
+    const prices = {
+      sedan: parseInt(document.getElementById("svcPriceSedan").value, 10) || 0,
+      cuv: parseInt(document.getElementById("svcPriceCuv").value, 10) || 0,
+      suv: parseInt(document.getElementById("svcPriceSuv").value, 10) || 0,
+      mpv: parseInt(document.getElementById("svcPriceMpv").value, 10) || 0,
+      pickup: parseInt(document.getElementById("svcPricePickup").value, 10) || 0,
+    };
+
+    const items = document
+      .getElementById("svcItemsText")
+      .value.split("\n")
+      .map((x) => x.trim())
+      .filter(Boolean);
+
+    const svcObj = {
+      id: editId || `svc_${Date.now()}`,
+      name: document.getElementById("svcName").value.trim(),
+      categoryLabel: document.getElementById("svcCatLabel").value.trim(),
+      time: document.getElementById("svcTime").value.trim(),
+      shortDesc: document.getElementById("svcDesc").value.trim(),
+      prices,
+      items: items.length ? items : existing?.items || [],
+      tiers: [
+        { label: "Sedan / CUV / SUV", price: formatVND(prices.sedan), highlight: true },
+        { label: "MPV / Bán tải", price: formatVND(prices.mpv), highlight: true },
+      ],
+      sortOrder: existing?.sortOrder || Store.getServices().length + 1,
+    };
+
+    const res = await Store.upsertService(svcObj);
+    resetSvcForm();
+    renderAll();
+    notifySyncOutcome(`Đã cập nhật dịch vụ "${svcObj.name}"`, res);
+  });
+
+  document.getElementById("adminServicesBody")?.addEventListener("click", async (e) => {
+    const editBtn = e.target.closest("[data-edit-svc]");
+    if (editBtn) {
+      const svc = Store.getServices().find((s) => s.id === editBtn.dataset.editSvc);
+      if (!svc) return;
+      document.getElementById("editSvcId").value = svc.id;
+      document.getElementById("svcName").value = svc.name;
+      document.getElementById("svcCatLabel").value = svc.categoryLabel;
+      document.getElementById("svcTime").value = svc.time || "";
+      document.getElementById("svcDesc").value = svc.shortDesc || "";
+      document.getElementById("svcPriceSedan").value = svc.prices?.sedan || 0;
+      document.getElementById("svcPriceCuv").value = svc.prices?.cuv || 0;
+      document.getElementById("svcPriceSuv").value = svc.prices?.suv || 0;
+      document.getElementById("svcPriceMpv").value = svc.prices?.mpv || 0;
+      document.getElementById("svcPricePickup").value = svc.prices?.pickup || 0;
+      document.getElementById("svcItemsText").value = (svc.items || []).join("\n");
+      document.getElementById("svcFormHeading").textContent = `Đang sửa dịch vụ: ${svc.name}`;
+      document.getElementById("submitSvcBtn").textContent = "Lưu cập nhật bảng giá";
+      document.getElementById("cancelSvcEditBtn").hidden = false;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    const delBtn = e.target.closest("[data-del-svc]");
+    if (delBtn) {
+      if (!confirm("Xóa dịch vụ này khỏi Web Khách?")) return;
+      await Store.deleteService(delBtn.dataset.delSvc);
+      renderAll();
+      showToast("Đã xóa dịch vụ");
+    }
+  });
+
+  // ================= HOÀNG SƠN PARTS UPLOADER =================
+  function compressImage(file, maxSide = 680, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) {
+              h = Math.round((h * maxSide) / w);
+              w = maxSide;
+            } else {
+              w = Math.round((w * maxSide) / h);
+              h = maxSide;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.onerror = reject;
+        img.src = ev.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  document.getElementById("partFileInput")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    document.getElementById("partUploadHint").textContent = "Đang nén ảnh...";
+    try {
+      const url = await compressImage(file);
+      uploadedPartImg = url;
+      document.getElementById("partPreviewImg").src = url;
+      document.getElementById("partImageUrl").value = "";
+      document.getElementById("partUploadHint").textContent = `Đã tải "${file.name}" (${Math.round(url.length / 1024)}KB)`;
+    } catch {
+      document.getElementById("partUploadHint").textContent = "Không đọc được file ảnh này.";
+    }
+  });
+
+  document.getElementById("partImageUrl")?.addEventListener("input", (e) => {
+    const v = e.target.value.trim();
+    if (v) {
+      uploadedPartImg = v;
+      document.getElementById("partPreviewImg").src = v;
+    }
+  });
+
+  function resetPartForm() {
+    document.getElementById("partForm").reset();
+    document.getElementById("editPartId").value = "";
+    uploadedPartImg = "./assets/parts-brake.jpg";
+    document.getElementById("partPreviewImg").src = uploadedPartImg;
+    document.getElementById("partFormHeading").textContent = "Up hàng mới lên Kho Phụ Tùng Hoàng Sơn";
+    document.getElementById("submitPartBtn").textContent = "Đăng phụ tùng lên Web Khách";
+    document.getElementById("cancelPartEditBtn").hidden = true;
+    document.getElementById("partUploadHint").textContent = "Ảnh chọn từ máy sẽ tự nén nhẹ để đồng bộ nhanh.";
+  }
+
+  document.getElementById("cancelPartEditBtn")?.addEventListener("click", resetPartForm);
+
+  document.getElementById("partForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const editId = document.getElementById("editPartId").value;
+    const part = {
+      id: editId || `hs_${Date.now()}`,
+      name: document.getElementById("partName").value.trim(),
+      code: document.getElementById("partCode").value.trim().toUpperCase(),
+      price: parseInt(document.getElementById("partPrice").value, 10) || 0,
+      stockQty: parseInt(document.getElementById("partStockQty").value, 10) || 0,
+      category: document.getElementById("partCategory").value,
+      status: document.getElementById("partStatus").value,
+      compat: document.getElementById("partCompat").value.trim(),
+      image: uploadedPartImg || "./assets/parts-brake.jpg",
+    };
+
+    try {
+      const res = await Store.upsertPart(part);
+      resetPartForm();
+      renderAll();
+      notifySyncOutcome(`Đã đăng "${part.name}" (${part.code})`, res);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  function renderPartsPanel() {
+    const q = partSearchFilter.trim().toLowerCase();
+    const list = Store.getParts().filter(
+      (p) => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)
+    );
+    const tbody = document.getElementById("adminPartsBody");
+    tbody.innerHTML = list.length
+      ? list
+          .map(
+            (p) => `
+          <tr>
+            <td><img src="${escapeHTML(p.image || "./assets/parts-brake.jpg")}" class="tbl-thumb" alt="" /></td>
+            <td><span class="sku-pill">${escapeHTML(p.code)}</span></td>
+            <td><strong>${escapeHTML(p.name)}</strong><div class="muted small-txt">${escapeHTML(p.compat || "")}</div></td>
+            <td><strong>${p.price > 0 ? formatVND(p.price) : "Liên hệ"}</strong></td>
+            <td><strong>${p.stockQty ?? 0}</strong> (${escapeHTML(p.status)})</td>
+            <td class="tbl-actions">
+              <button type="button" class="mini-btn" data-quick-imp-part="${escapeHTML(p.id)}">+Nhập</button>
+              <button type="button" class="mini-btn" data-quick-exp-part="${escapeHTML(p.id)}">-Xuất</button>
+              <button type="button" class="mini-btn" data-edit-part="${escapeHTML(p.id)}">Sửa</button>
+              <button type="button" class="mini-btn del" data-del-part="${escapeHTML(p.id)}">Xóa</button>
+            </td>
+          </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="6" class="muted">Không có phụ tùng phù hợp.</td></tr>`;
+  }
+
+  document.getElementById("adminPartSearch")?.addEventListener("input", (e) => {
+    partSearchFilter = e.target.value;
+    renderPartsPanel();
+  });
+
+  document.getElementById("resetPartsBtn")?.addEventListener("click", async () => {
+    if (!confirm("Khôi phục lại danh mục phụ tùng mẫu ban đầu?")) return;
+    await Store.resetParts();
+    renderAll();
+    showToast("Đã khôi phục phụ tùng mẫu");
+  });
+
+  document.getElementById("adminPartsBody")?.addEventListener("click", async (e) => {
+    const impBtn = e.target.closest("[data-quick-imp-part]");
+    if (impBtn) {
+      const p = Store.getParts().find((x) => x.id === impBtn.dataset.quickImpPart);
+      if (p) {
+        await Store.recordTransaction({
+          txType: "import",
+          division: "hoang-son",
+          itemId: p.id,
+          itemCode: p.code,
+          itemName: p.name,
+          quantity: 1,
+          unitPrice: p.price,
+          note: "Nhập nhanh +1",
+        });
+        renderAll();
+        showToast(`Đã nhập +1 ${p.code}`);
+      }
+      return;
+    }
+
+    const expBtn = e.target.closest("[data-quick-exp-part]");
+    if (expBtn) {
+      const p = Store.getParts().find((x) => x.id === expBtn.dataset.quickExpPart);
+      if (p) {
+        await Store.recordTransaction({
+          txType: "export",
+          division: "hoang-son",
+          itemId: p.id,
+          itemCode: p.code,
+          itemName: p.name,
+          quantity: 1,
+          unitPrice: p.price,
+          note: "Xuất bán nhanh",
+        });
+        renderAll();
+        showToast(`Đã xuất -1 ${p.code}`);
+      }
+      return;
+    }
+
+    const editBtn = e.target.closest("[data-edit-part]");
+    if (editBtn) {
+      const p = Store.getParts().find((x) => x.id === editBtn.dataset.editPart);
+      if (!p) return;
+      document.getElementById("editPartId").value = p.id;
+      document.getElementById("partName").value = p.name;
+      document.getElementById("partCode").value = p.code;
+      document.getElementById("partPrice").value = p.price;
+      document.getElementById("partStockQty").value = p.stockQty ?? 0;
+      document.getElementById("partCategory").value = p.category;
+      document.getElementById("partStatus").value = p.status;
+      document.getElementById("partCompat").value = p.compat || "";
+      uploadedPartImg = p.image || "./assets/parts-brake.jpg";
+      document.getElementById("partPreviewImg").src = uploadedPartImg;
+      document.getElementById("partFormHeading").textContent = `Đang sửa: ${p.name}`;
+      document.getElementById("submitPartBtn").textContent = "Lưu thay đổi phụ tùng";
+      document.getElementById("cancelPartEditBtn").hidden = false;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    const delBtn = e.target.closest("[data-del-part]");
+    if (delBtn) {
+      await Store.deletePart(delBtn.dataset.delPart);
+      renderAll();
+      showToast("Đã xóa phụ tùng");
+    }
+  });
+
+  // ================= IMPORT / EXPORT INVENTORY & CARE PRODUCTS =================
+  function getUnifiedInventoryOptions() {
+    const parts = Store.getParts().map((p) => ({
+      value: `hoang-son|${p.id}`,
+      label: `[Hoàng Sơn · ${p.code}] ${p.name} (Tồn: ${p.stockQty ?? 0})`,
+      price: p.price,
+      name: p.name,
+      code: p.code,
+      division: "hoang-son",
+      id: p.id,
+    }));
+    const care = Store.getCareProducts().map((c) => ({
+      value: `duc-hieu|${c.id}`,
+      label: `[Đức Hiếu] ${c.name} (Tồn: ${c.stockQty ?? 0})`,
+      price: c.price,
+      name: c.name,
+      code: "",
+      division: "duc-hieu",
+      id: c.id,
+    }));
+    return { parts, care };
+  }
+
+  function renderInventoryPanel() {
+    const { parts, care } = getUnifiedInventoryOptions();
+    const htmlOpts = `
+      <optgroup label="Phụ tùng Hoàng Sơn">${parts.map((x) => `<option value="${escapeHTML(x.value)}" data-price="${x.price}">${escapeHTML(x.label)}</option>`).join("")}</optgroup>
+      <optgroup label="Đồ chăm sóc AUTO Đức Hiếu">${care.map((x) => `<option value="${escapeHTML(x.value)}" data-price="${x.price}">${escapeHTML(x.label)}</option>`).join("")}</optgroup>
+    `;
+
+    const impSel = document.getElementById("impItemSelect");
+    const expSel = document.getElementById("expItemSelect");
+    const prevImp = impSel.value;
+    const prevExp = expSel.value;
+    impSel.innerHTML = htmlOpts;
+    expSel.innerHTML = htmlOpts;
+    if (prevImp) impSel.value = prevImp;
+    if (prevExp) expSel.value = prevExp;
+
+    // Auto-fill export unit price from selected item
+    const selOpt = expSel.selectedOptions?.[0];
+    if (selOpt) {
+      document.getElementById("expUnitPrice").value = selOpt.dataset.price || 0;
+    }
+
+    const tbody = document.getElementById("adminCareBody");
+    tbody.innerHTML = Store.getCareProducts()
+      .map(
+        (c) => `
+      <tr>
+        <td><strong>${escapeHTML(c.name)}</strong><div class="muted small-txt">${escapeHTML(c.desc || "")}</div></td>
+        <td>${escapeHTML(CARE_CAT_NAMES[c.category] || c.category)}</td>
+        <td><strong>${formatVND(c.price)}</strong></td>
+        <td><strong>${c.stockQty ?? 0}</strong></td>
+        <td>${escapeHTML(c.status)}</td>
+        <td><button type="button" class="mini-btn del" data-del-care="${escapeHTML(c.id)}">Xóa</button></td>
+      </tr>`
+      )
+      .join("");
+  }
+
+  document.getElementById("expItemSelect")?.addEventListener("change", (e) => {
+    const opt = e.target.selectedOptions?.[0];
+    if (opt) document.getElementById("expUnitPrice").value = opt.dataset.price || 0;
+  });
+
+  function resolveSelectedOption(val) {
+    const [division, id] = val.split("|");
+    if (division === "hoang-son") {
+      const p = Store.getParts().find((x) => x.id === id);
+      return p ? { division, id: p.id, code: p.code, name: p.name } : null;
+    }
+    const c = Store.getCareProducts().find((x) => x.id === id);
+    return c ? { division, id: c.id, code: "", name: c.name } : null;
+  }
+
+  document.getElementById("importForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const item = resolveSelectedOption(document.getElementById("impItemSelect").value);
+    if (!item) return;
+    const quantity = parseInt(document.getElementById("impQty").value, 10) || 1;
+    const unitPrice = parseInt(document.getElementById("impUnitPrice").value, 10) || 0;
+    const note = document.getElementById("impNote").value.trim();
+
+    const res = await Store.recordTransaction({
+      txType: "import",
+      division: item.division,
+      itemId: item.id,
+      itemCode: item.code,
+      itemName: item.name,
+      quantity,
+      unitPrice,
+      note,
+    });
+    document.getElementById("impNote").value = "";
+    renderAll();
+    notifySyncOutcome(`Đã nhập +${quantity} ${item.name}`, res);
+  });
+
+  document.getElementById("exportForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const item = resolveSelectedOption(document.getElementById("expItemSelect").value);
+    if (!item) return;
+    const quantity = parseInt(document.getElementById("expQty").value, 10) || 1;
+    const unitPrice = parseInt(document.getElementById("expUnitPrice").value, 10) || 0;
+    const note = document.getElementById("expNote").value.trim();
+
+    const res = await Store.recordTransaction({
+      txType: "export",
+      division: item.division,
+      itemId: item.id,
+      itemCode: item.code,
+      itemName: item.name,
+      quantity,
+      unitPrice,
+      note,
+    });
+    document.getElementById("expNote").value = "";
+    renderAll();
+    notifySyncOutcome(`Đã xuất -${quantity} ${item.name}`, res);
+  });
+
+  document.getElementById("careProductForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const qty = parseInt(document.getElementById("careQty").value, 10) || 0;
+    const res = await Store.upsertCareProduct({
+      id: `dh_${Date.now()}`,
+      name: document.getElementById("careName").value.trim(),
+      category: document.getElementById("careCat").value,
+      price: parseInt(document.getElementById("carePrice").value, 10) || 0,
+      stockQty: qty,
+      status: qty === 0 ? "Tạm hết hàng" : qty <= 3 ? "Sắp hết hàng" : "Sẵn tại xưởng",
+      desc: document.getElementById("careDesc").value.trim(),
+    });
+    e.target.reset();
+    renderAll();
+    notifySyncOutcome("Đã thêm sản phẩm chăm sóc xe Đức Hiếu", res);
+  });
+
+  document.getElementById("adminCareBody")?.addEventListener("click", async (e) => {
+    const delBtn = e.target.closest("[data-del-care]");
+    if (!delBtn) return;
+    await Store.deleteCareProduct(delBtn.dataset.delCare);
+    renderAll();
+    showToast("Đã xóa sản phẩm");
+  });
+
+  // Shared Transaction Delete
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-del-tx]");
+    if (!btn) return;
+    await Store.deleteTransaction(btn.dataset.delTx);
+    renderAll();
+    showToast("Đã xóa dòng giao dịch");
+  });
+
+  // ================= EXPORT TO EXCEL CSV & JSON =================
+  function downloadFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function toCSV(headers, rows) {
+    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))];
+    return "\uFEFF" + lines.join("\r\n"); // UTF-8 BOM for clean Vietnamese in Excel
+  }
+
+  document.getElementById("expWashCsvBtn")?.addEventListener("click", () => {
+    const rows = Store.getTransactions()
+      .filter((t) => t.txType === "wash")
+      .map((t) => [formatDateTime(t.createdAt), t.division, t.itemName, t.carType, t.totalAmount, t.note]);
+    downloadFile(
+      `bao-cao-rua-xe-${new Date().toISOString().slice(0, 10)}.csv`,
+      toCSV(["Thoi gian", "Don vi", "Dich vu", "Co xe", "So tien (VND)", "Bien so / Ghi chu"], rows),
+      "text/csv;charset=utf-8;"
+    );
+    showToast("Đã xuất file Excel (.csv) Xe đã rửa");
+  });
+
+  document.getElementById("expTxCsvBtn")?.addEventListener("click", () => {
+    const rows = Store.getTransactions()
+      .filter((t) => t.txType === "import" || t.txType === "export")
+      .map((t) => [
+        formatDateTime(t.createdAt),
+        t.txType === "import" ? "Nhap hang" : "Xuat hang",
+        t.division,
+        t.itemCode,
+        t.itemName,
+        t.quantity,
+        t.unitPrice,
+        t.totalAmount,
+        t.note,
+      ]);
+    downloadFile(
+      `bao-cao-nhap-xuat-${new Date().toISOString().slice(0, 10)}.csv`,
+      toCSV(["Thoi gian", "Loai phieu", "Don vi", "Ma hang", "Ten hang", "So luong", "Don gia", "Thanh tien", "Ghi chu"], rows),
+      "text/csv;charset=utf-8;"
+    );
+    showToast("Đã xuất file Excel (.csv) Nhập / Xuất hàng");
+  });
+
+  document.getElementById("expStockCsvBtn")?.addEventListener("click", () => {
+    const partRows = Store.getParts().map((p) => ["Phu tung Hoang Son", p.code, p.name, p.price, p.stockQty ?? 0, p.status, p.compat]);
+    const careRows = Store.getCareProducts().map((c) => ["Do cham soc Duc Hieu", "-", c.name, c.price, c.stockQty ?? 0, c.status, c.desc]);
+    downloadFile(
+      `ton-kho-hoang-long-duc-hieu-${new Date().toISOString().slice(0, 10)}.csv`,
+      toCSV(["Kho / Don vi", "Ma hang", "Ten mat hang", "Gia ban (VND)", "Ton kho", "Trang thai", "Ghi chu / Dong xe"], [...partRows, ...careRows]),
+      "text/csv;charset=utf-8;"
+    );
+    showToast("Đã xuất file Excel (.csv) Tồn kho hiện tại");
+  });
+
+  document.getElementById("expJsonBackupBtn")?.addEventListener("click", () => {
+    const json = JSON.stringify(Store.exportFullBackup(), null, 2);
+    downloadFile(`sao-luu-hldh-${new Date().toISOString().slice(0, 10)}.json`, json, "application/json");
+    showToast("Đã tải tệp sao lưu toàn bộ dữ liệu (.json)");
+  });
+
+  document.getElementById("impJsonBackupInput")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await Store.restoreFullBackup(JSON.parse(text));
+      renderAll();
+      showToast("Đã khôi phục dữ liệu thành công");
+    } catch {
+      showToast("Tệp JSON sao lưu không hợp lệ");
+    }
+    e.target.value = "";
+  });
+
+  // ================= CLOUD SYNC & SECURITY SETTINGS =================
+  function renderCloudPanel() {
+    const cfg = Store.getCloudConfig();
+    const sess = Store.getCloudSession();
+    document.getElementById("cloudUrlInput").value = cfg.url || "";
+    document.getElementById("cloudKeyInput").value = cfg.anonKey || "";
+
+    const statusEl = document.getElementById("cloudAuthStatusText");
+    const logoutBtn = document.getElementById("cloudLogoutBtn");
+    const loginBtn = document.getElementById("cloudLoginBtn");
+    if (sess) {
+      const role = sess.user?.app_metadata?.role;
+      statusEl.innerHTML = `Đang đăng nhập Cloud với tài khoản <strong>${escapeHTML(sess.user?.email || "")}</strong>${role === "admin" ? " (Quyền Admin ✓)" : " (Chưa cấp role admin trong app_metadata)"}.`;
+      logoutBtn.hidden = false;
+      loginBtn.textContent = "Đổi tài khoản Cloud";
+    } else {
+      statusEl.textContent = "Đăng nhập tài khoản Admin Supabase để mọi thao tác up hàng, sửa giá và nhập/xuất kho được ghi thẳng lên đám mây cho tất cả khách hàng cùng xem.";
+      logoutBtn.hidden = true;
+      loginBtn.textContent = "Đăng nhập Admin Cloud";
+    }
+  }
+
+  document.getElementById("cloudAuthForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("cloudAuthEmail").value.trim();
+    const password = document.getElementById("cloudAuthPassword").value;
+    try {
+      const sess = await Store.signInCloud(email, password);
+      document.getElementById("cloudAuthPassword").value = "";
+      updateSyncBadge();
+      renderCloudPanel();
+      await Store.syncFromCloud({ includeTransactions: true });
+      renderAll();
+      showToast(`Đã đăng nhập Cloud: ${sess?.user?.email || email}`);
+    } catch (err) {
+      showToast(`Lỗi đăng nhập Cloud: ${err.message}`);
+    }
+  });
+
+  document.getElementById("cloudLogoutBtn")?.addEventListener("click", () => {
+    Store.signOutCloud();
+    updateSyncBadge();
+    renderCloudPanel();
+    showToast("Đã đăng xuất tài khoản Cloud");
+  });
+
+  document.getElementById("cloudConfigForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = document.getElementById("cloudUrlInput").value.trim();
+    const key = document.getElementById("cloudKeyInput").value.trim();
+    Store.saveCloudOverride(url, key);
+    updateSyncBadge();
+    if (!url || !key) {
+      showToast("Đã chuyển về chế độ Cục bộ (Local)");
+      return;
+    }
+    try {
+      await Store.syncFromCloud({ includeTransactions: true });
+      renderAll();
+      showToast("Kết nối Supabase & đồng bộ thành công!");
+    } catch (err) {
+      showToast(`Lỗi kết nối Supabase: ${err.message}`);
+    }
+  });
+
+  document.getElementById("pushCloudBtn")?.addEventListener("click", async () => {
+    try {
+      const counts = await Store.pushAllToCloud();
+      showToast(`Đã đẩy lên Cloud: ${counts.parts} phụ tùng, ${counts.services} dịch vụ, ${counts.care} sản phẩm.`);
+    } catch (err) {
+      showToast(`Chưa đẩy được lên Cloud: ${err.message}`);
+    }
+  });
+
+  document.getElementById("copyConfigSnippetBtn")?.addEventListener("click", () => {
+    const url = document.getElementById("cloudUrlInput").value.trim();
+    const key = document.getElementById("cloudKeyInput").value.trim();
+    const code = `window.HLDH_SUPABASE_CONFIG = {\n  url: "${url}",\n  anonKey: "${key}",\n};`;
+    navigator.clipboard?.writeText(code).catch(() => {});
+    showToast("Đã copy đoạn cấu hình supabase-config.js");
+  });
+
+  document.getElementById("changePinForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const newPin = document.getElementById("newPinInput").value.trim();
+    if (Store.setPin(newPin)) {
+      e.target.reset();
+      showToast("Đã đổi mã PIN quản trị mới");
+    } else {
+      showToast("PIN phải có ít nhất 4 ký tự");
+    }
+  });
+
+  document.getElementById("copySqlBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await fetch("./supabase-setup.sql");
+      const sql = await res.text();
+      await navigator.clipboard.writeText(sql);
+      showToast("Đã copy toàn bộ nội dung supabase-setup.sql");
+    } catch {
+      showToast("Hãy mở tệp supabase-setup.sql trong thư mục dự án để copy.");
+    }
+  });
+
+  // ================= MASTER RENDER =================
+  function renderAll() {
+    if (!isUnlocked) return;
+    updateSyncBadge();
+    renderDashboard();
+    renderCarsPanel();
+    renderServicesPanel();
+    renderPartsPanel();
+    renderInventoryPanel();
+    renderCloudPanel();
+  }
+
+  updateSyncBadge();
+  Store.onUpdate(() => {
+    if (isUnlocked) renderAll();
+  });
+})();
