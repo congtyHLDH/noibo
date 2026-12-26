@@ -6,9 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Quản Lý Nội Bộ — Công ty Cổ phần Hoàng Long Đức Hiếu</title>
   <link rel="icon" type="image/png" href="./assets/logos/hldh-main.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/fonts/fonts.css" />
   <link rel="stylesheet" href="./admin.css" />
 </head>
 <body>
@@ -17,11 +15,12 @@
     <div class="adm-container adm-header-inner">
       <div class="adm-brand">
         <div class="adm-logo-box">
-          <img src="./assets/logos/hldh-main.png" alt="Logo Hoàng Long Đức Hiếu" />
+          <img src="./assets/logos/hldh-main.png" alt="Logo Hoàng Long Đức Hiếu" class="adm-logo-light" width="256" height="156" />
+          <img src="./assets/logos/hldh-main-dark.png" alt="Logo Hoàng Long Đức Hiếu" class="adm-logo-dark" width="256" height="156" />
         </div>
         <div>
-          <span class="adm-eyebrow">HỆ THỐNG QUẢN LÝ NỘI BỘ</span>
           <strong class="adm-title">HOÀNG LONG ĐỨC HIẾU</strong>
+          <span class="adm-eyebrow">HỆ THỐNG QUẢN LÝ NỘI BỘ</span>
         </div>
       </div>
 
@@ -31,7 +30,8 @@
           <span id="admThemeLabel">Tối</span>
         </button>
         <a href="https://congtyhldh.github.io/" target="_blank" rel="noopener" class="adm-btn adm-btn-outline">
-          <span>Xem Web Khách ↗</span>
+          <span>Xem Web Khách</span>
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
         </a>
         <button type="button" class="adm-btn adm-btn-danger-ghost" id="admLogoutBtn" hidden>Khóa lại</button>
       </div>
@@ -42,6 +42,11 @@
   <main class="adm-container adm-main">
     <section class="pin-screen" id="pinGate">
       <div class="pin-card">
+        <div class="pin-logo-wrap">
+          <img src="./assets/logos/hldh-hero.png" alt="Hoàng Long Đức Hiếu" class="adm-logo-light" width="600" height="365" />
+          <img src="./assets/logos/hldh-hero-dark.png" alt="Hoàng Long Đức Hiếu" class="adm-logo-dark" width="600" height="365" />
+        </div>
+        <div class="pin-gold-rule" aria-hidden="true"></div>
         <h1>Cổng Quản Lý Xưởng &amp; Kho Nội Bộ</h1>
         <p>Quản lý số lượng xe đã rửa, bảng giá dịch vụ, up hàng phụ tùng Hoàng Sơn, phiếu nhập/xuất kho và xuất báo cáo Excel/CSV. <em>Gợi ý: Năm công ty thành lập.</em></p>
         <form id="pinForm" class="pin-form">

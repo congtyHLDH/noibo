@@ -253,7 +253,7 @@
             <td><strong>${escapeHTML(t.itemName)}</strong> (${escapeHTML(t.carType || "-")})</td>
             <td><strong>${formatVND(t.totalAmount)}</strong></td>
             <td>${escapeHTML(t.note || "-")}</td>
-            <td><button type="button" class="mini-btn del" data-del-tx="${escapeHTML(t.id)}">✕</button></td>
+            <td><button type="button" class="mini-btn del" data-del-tx="${escapeHTML(t.id)}" aria-label="Xóa dòng này"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td>
           </tr>`
           )
           .join("")
@@ -925,7 +925,7 @@
     const loginBtn = document.getElementById("cloudLoginBtn");
     if (sess) {
       const role = sess.user?.app_metadata?.role;
-      statusEl.innerHTML = `Đang đăng nhập Cloud với tài khoản <strong>${escapeHTML(sess.user?.email || "")}</strong>${role === "admin" ? " (Quyền Admin ✓)" : " (Chưa cấp role admin trong app_metadata)"}.`;
+      statusEl.innerHTML = `Đang đăng nhập Cloud với tài khoản <strong>${escapeHTML(sess.user?.email || "")}</strong>${role === "admin" ? " (Quyền Admin đã xác thực)" : " (Chưa cấp role admin trong app_metadata)"}.`;
       logoutBtn.hidden = false;
       loginBtn.textContent = "Đổi tài khoản Cloud";
     } else {
