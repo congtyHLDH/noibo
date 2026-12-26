@@ -182,8 +182,20 @@ button, input, select, textarea { font-family: inherit; caret-color: var(--gold-
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 
-.adm-btn-icon { background-color: var(--surface-alt); border-color: var(--border-strong); color: var(--text); }
+.adm-btn-icon {
+  width: 36px;
+  padding: 0;
+  background-color: var(--surface-alt);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.adm-btn-icon svg { width: 17px; height: 17px; }
 .adm-btn-icon:hover { border-color: var(--gold); color: var(--gold-text); }
+
+[data-theme="light"] #admThemeToggle .icon-sun { display: none; }
+[data-theme="light"] #admThemeToggle .icon-moon { display: block; color: var(--text); }
+[data-theme="dark"] #admThemeToggle .icon-sun { display: block; color: var(--gold); }
+[data-theme="dark"] #admThemeToggle .icon-moon { display: none; }
 
 .adm-btn-primary {
   background-color: var(--accent);

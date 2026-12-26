@@ -33,7 +33,7 @@
       phone: "0972219288",
       phoneDisplay: "0972.219.288",
       zaloLabel: "Zalo Thuyên",
-      callLabel: "Gọi 0972.219.288",
+      callLabel: "0972.219.288",
       hash: "#tong-quan",
     },
     "duc-hieu": {
@@ -41,7 +41,7 @@
       phone: "0983678282",
       phoneDisplay: "0983.678.282",
       zaloLabel: "Zalo Đức Hữu",
-      callLabel: "Gọi 0983.678.282",
+      callLabel: "0983.678.282",
       hash: "#duc-hieu-auto",
     },
     "hoang-son": {
@@ -49,7 +49,7 @@
       phone: "0972219288",
       phoneDisplay: "0972.219.288",
       zaloLabel: "Zalo Thuyên",
-      callLabel: "Gọi 0972.219.288",
+      callLabel: "0972.219.288",
       hash: "#phu-tung-hoang-son",
     },
     "hoang-long": {
@@ -57,7 +57,7 @@
       phone: "0398533566",
       phoneDisplay: "0398.533.566",
       zaloLabel: "Zalo Hoàng Long",
-      callLabel: "Gọi 0398.533.566",
+      callLabel: "0398.533.566",
       hash: "#bom-kim-hoang-long",
     },
   };

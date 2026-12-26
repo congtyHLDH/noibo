@@ -26,14 +26,25 @@
 
       <div class="adm-header-right">
         <span class="sync-badge" id="syncStatusBadge">Cục bộ · Tự đồng bộ cùng máy</span>
-        <button type="button" class="adm-btn-icon" id="admThemeToggle" title="Chuyển Sáng / Tối">
-          <span id="admThemeLabel">Tối</span>
+        <button type="button" class="adm-btn-icon" id="admThemeToggle" aria-label="Chuyển đổi giao diện Sáng / Tối" title="Đổi giao diện Sáng / Tối">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
         </button>
         <a href="https://congtyhldh.github.io/" target="_blank" rel="noopener" class="adm-btn adm-btn-outline">
           <span>Xem Web Khách</span>
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
         </a>
-        <button type="button" class="adm-btn adm-btn-danger-ghost" id="admLogoutBtn" hidden>Khóa lại</button>
+        <button type="button" class="adm-btn adm-btn-icon adm-btn-danger-ghost" id="admLogoutBtn" aria-label="Khóa lại trang quản lý" title="Khóa lại" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </button>
       </div>
     </div>
   </header>

@@ -78,7 +78,12 @@
   function applyTheme(t) {
     const valid = t === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", valid);
-    document.getElementById("admThemeLabel").textContent = valid === "dark" ? "Sáng" : "Tối";
+    const toggleBtn = document.getElementById("admThemeToggle");
+    if (toggleBtn) {
+      const nextLabel = valid === "dark" ? "Chuyển sang chế độ Sáng" : "Chuyển sang chế độ Tối";
+      toggleBtn.setAttribute("aria-label", nextLabel);
+      toggleBtn.setAttribute("title", nextLabel);
+    }
   }
   applyTheme(Store.getTheme());
 
