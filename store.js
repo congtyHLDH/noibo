@@ -873,14 +873,42 @@
       return { item: record, ...sync };
     },
 
-    async deleteTransaction(id) {
-      const list = this.getTransactions().filter((t) => t.id !== id);
+    async deleteTransaction(id, options = { revertStock: true }) {
+      const currentList = this.getTransactions();
+      const target = currentList.find((t) => t.id === id);
+      const list = currentList.filter((t) => t.id !== id);
       saveLocal(STORAGE_KEYS.TRANSACTIONS, list);
+
+      let stockReverted = false;
+      if (options?.revertStock !== false && target && (target.txType === "import" || target.txType === "export") && target.itemId) {
+        const revertDelta = target.txType === "import" ? -(Number(target.quantity) || 0) : Number(target.quantity) || 0;
+        if (target.division === "hoang-son") {
+          const found = this.getParts().find((x) => x.id === target.itemId);
+          if (found) {
+            const p = { ...found };
+            p.stockQty = Math.max(0, (Number(p.stockQty) || 0) + revertDelta);
+            p.status = p.stockQty === 0 ? "Đặt hàng 1-2 ngày" : p.stockQty <= 2 ? "Sắp hết" : "Sẵn hàng";
+            await this.upsertPart(p);
+            stockReverted = true;
+          }
+        } else if (target.division === "duc-hieu") {
+          const found = this.getCareProducts().find((x) => x.id === target.itemId);
+          if (found) {
+            const p = { ...found };
+            p.stockQty = Math.max(0, (Number(p.stockQty) || 0) + revertDelta);
+            p.status = p.stockQty === 0 ? "Tạm hết hàng" : p.stockQty <= 3 ? "Sắp hết hàng" : "Sẵn tại xưởng";
+            await this.upsertCareProduct(p);
+            stockReverted = true;
+          }
+        }
+      }
+
       broadcastUpdate("transactions");
 
-      return tryCloudWrite(() =>
+      const sync = await tryCloudWrite(() =>
         supaFetch("hldh_transactions", { method: "DELETE", query: `?id=eq.${encodeURIComponent(id)}`, requireAuth: true })
       );
+      return { stockReverted, deleted: target || null, ...sync };
     },
 
     async clearTransactions(txType = null) {

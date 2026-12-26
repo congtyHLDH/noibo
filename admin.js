@@ -231,17 +231,75 @@
     renderDashboard();
   });
 
+  function sanitizeImageUrl(url, fallback = "./assets/parts-brake.jpg") {
+    const clean = String(url || "").trim();
+    if (!clean) return fallback;
+    if (/^(https?:\/\/|\.\/assets\/|assets\/|data:image\/(png|jpeg|jpg|webp|gif);base64,)/i.test(clean)) {
+      return clean;
+    }
+    return fallback;
+  }
+
+  function getWashPriceForCar(carKey) {
+    const washSvc = Store.getServices().find((s) => s.id === "wash");
+    const dynamicPrice = Number(washSvc?.prices?.[carKey]);
+    if (dynamicPrice > 0) return dynamicPrice;
+    return CAR_TYPES[carKey]?.washPrice || 0;
+  }
+
+  function buildServiceTiers(prices, existingTiers) {
+    const carOrder = [
+      { key: "sedan", label: "Sedan" },
+      { key: "cuv", label: "CUV" },
+      { key: "suv", label: "SUV" },
+      { key: "mpv", label: "MPV" },
+      { key: "pickup", label: "Bán tải" },
+    ];
+    const groups = [];
+    for (const car of carOrder) {
+      const val = Number(prices?.[car.key]) || 0;
+      const prev = groups[groups.length - 1];
+      if (prev && prev.val === val) {
+        prev.labels.push(car.label);
+      } else {
+        groups.push({ val, labels: [car.label] });
+      }
+    }
+    const fmtPrice = (val) => (val > 0 ? formatVND(val) : "Liên hệ báo giá");
+    const baseTiers = groups.map((g) => ({
+      label: g.labels.join(" / "),
+      price: fmtPrice(g.val),
+      highlight: g.val > 0,
+    }));
+
+    const vehicleTierRe = /^(Sedan|CUV|SUV|MPV|Bán tải)(\s*\/\s*(Sedan|CUV|SUV|MPV|Bán tải))*(\s*\(từ\))?$/i;
+    const extraTiers = Array.isArray(existingTiers)
+      ? existingTiers.filter((t) => !vehicleTierRe.test(String(t.label || "").trim()) && !/^Film cách nhiệt/i.test(String(t.label || "").trim()))
+      : [];
+
+    return [...baseTiers, ...extraTiers];
+  }
+
   // ================= WASHED CARS & CUSTOM SERVICES =================
   function renderCarsPanel() {
+    document.querySelectorAll("#quickWashGrid [data-car-wash]").forEach((btn) => {
+      const key = btn.dataset.carWash;
+      const priceSpan = btn.querySelector("span");
+      if (priceSpan && CAR_TYPES[key]) {
+        priceSpan.textContent = formatVND(getWashPriceForCar(key));
+      }
+    });
+
     const washTxs = Store.getTransactions().filter((t) => t.txType === "wash");
     const breakdownEl = document.getElementById("washBreakdownList");
     breakdownEl.innerHTML = Object.entries(CAR_TYPES)
       .map(([key, info]) => {
         const matched = washTxs.filter((t) => t.carType.toLowerCase() === info.label.toLowerCase() && t.itemId === `wash_${key}`);
         const sum = matched.reduce((s, t) => s + (t.totalAmount || 0), 0);
+        const unitPrice = getWashPriceForCar(key);
         return `
         <div class="breakdown-row">
-          <div><strong>${escapeHTML(info.label)}</strong> <span class="muted">(${formatVND(info.washPrice)}/xe)</span></div>
+          <div><strong>${escapeHTML(info.label)}</strong> <span class="muted">(${formatVND(unitPrice)}/xe)</span></div>
           <div><strong>${matched.length} xe</strong> · ${formatVND(sum)}</div>
         </div>`;
       })
@@ -272,9 +330,7 @@
     const car = CAR_TYPES[key];
     if (!car) return;
 
-    const services = Store.getServices();
-    const washSvc = services.find((s) => s.id === "wash");
-    const price = Number(washSvc?.prices?.[key]) || car.washPrice;
+    const price = getWashPriceForCar(key);
     const plate = document.getElementById("washPlateInput").value.trim().toUpperCase();
 
     await withBusy(btn, null, async () => {
@@ -379,16 +435,6 @@
       .map((x) => x.trim())
       .filter(Boolean);
 
-    const extraTiers = Array.isArray(existing?.tiers)
-      ? existing.tiers.filter((t) => !/^(Sedan \/ CUV \/ SUV|MPV \/ Bán tải|Sedan \/ CUV \(từ\)|SUV \/ MPV \(từ\)|SUV \/ MPV \/ Bán tải \(từ\)|Film cách nhiệt)/i.test(t.label))
-      : [];
-
-    const fmtPrice = (val) => (val > 0 ? formatVND(val) : "Liên hệ báo giá");
-    const baseTiers = [
-      { label: "Sedan / CUV / SUV", price: fmtPrice(prices.sedan), highlight: prices.sedan > 0 },
-      { label: "MPV / Bán tải", price: fmtPrice(prices.mpv), highlight: prices.mpv > 0 },
-    ];
-
     const svcObj = {
       id: editId || `svc_${Date.now()}`,
       name: document.getElementById("svcName").value.trim(),
@@ -397,7 +443,7 @@
       shortDesc: document.getElementById("svcDesc").value.trim(),
       prices,
       items: items.length ? items : existing?.items || [],
-      tiers: [...baseTiers, ...extraTiers],
+      tiers: buildServiceTiers(prices, existing?.tiers),
       sortOrder: existing?.sortOrder || Store.getServices().length + 1,
     };
 
@@ -496,8 +542,11 @@
   document.getElementById("partImageUrl")?.addEventListener("input", (e) => {
     const v = e.target.value.trim();
     if (v) {
-      uploadedPartImg = v;
-      document.getElementById("partPreviewImg").src = v;
+      const safe = sanitizeImageUrl(v, "");
+      if (safe) {
+        uploadedPartImg = safe;
+        document.getElementById("partPreviewImg").src = safe;
+      }
     }
   });
 
@@ -527,7 +576,7 @@
       category: document.getElementById("partCategory").value,
       status: document.getElementById("partStatus").value,
       compat: document.getElementById("partCompat").value.trim(),
-      image: uploadedPartImg || "./assets/parts-brake.jpg",
+      image: sanitizeImageUrl(uploadedPartImg, "./assets/parts-brake.jpg"),
     };
 
     await withBusy(submitBtn, "Đang đăng...", async () => {
@@ -553,7 +602,7 @@
           .map(
             (p) => `
           <tr>
-            <td><img src="${escapeHTML(p.image || "./assets/parts-brake.jpg")}" class="tbl-thumb" alt="" /></td>
+            <td><img src="${escapeHTML(sanitizeImageUrl(p.image, "./assets/parts-brake.jpg"))}" class="tbl-thumb" alt="" /></td>
             <td><span class="sku-pill">${escapeHTML(p.code)}</span></td>
             <td><strong>${escapeHTML(p.name)}</strong><div class="muted small-txt">${escapeHTML(p.compat || "")}</div></td>
             <td><strong>${p.price > 0 ? formatVND(p.price) : "Liên hệ"}</strong></td>
@@ -825,13 +874,25 @@
     notifySyncOutcome("Đã xóa sản phẩm", res);
   });
 
-  // Shared Transaction Delete
+  // Shared Transaction Delete (with confirmation & automatic stock revert for import/export)
   document.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-del-tx]");
-    if (!btn) return;
-    const res = await Store.deleteTransaction(btn.dataset.delTx);
-    renderAll();
-    notifySyncOutcome("Đã xóa dòng giao dịch", res);
+    if (!btn || btn.disabled) return;
+    const txId = btn.dataset.delTx;
+    const tx = Store.getTransactions().find((t) => t.id === txId);
+    if (!tx) return;
+
+    const isStockTx = (tx.txType === "import" || tx.txType === "export") && tx.itemId;
+    const promptMsg = isStockTx
+      ? `Xóa phiếu ${tx.txType === "import" ? "nhập" : "xuất"} "${tx.itemName}" (SL: ${tx.quantity}) và tự động hoàn lại tồn kho?`
+      : `Xóa dòng giao dịch "${tx.itemName}" khỏi lịch sử?`;
+    if (!confirm(promptMsg)) return;
+
+    await withBusy(btn, null, async () => {
+      const res = await Store.deleteTransaction(txId, { revertStock: true });
+      renderAll();
+      notifySyncOutcome(res.stockReverted ? "Đã xóa phiếu & hoàn lại tồn kho" : "Đã xóa dòng giao dịch", res);
+    });
   });
 
   // ================= EXPORT TO EXCEL CSV & JSON =================
@@ -1023,11 +1084,13 @@
   document.getElementById("copySqlBtn")?.addEventListener("click", async () => {
     try {
       const res = await fetch("./supabase-setup.sql");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const sql = await res.text();
+      if (!sql.includes("create table")) throw new Error("Invalid SQL file");
       await navigator.clipboard.writeText(sql);
       showToast("Đã copy toàn bộ nội dung supabase-setup.sql");
     } catch {
-      showToast("Hãy mở tệp supabase-setup.sql trong thư mục dự án để copy.");
+      showToast("Không tải được supabase-setup.sql. Hãy kiểm tra tệp này trong kho triển khai.");
     }
   });
 
