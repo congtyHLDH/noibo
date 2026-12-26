@@ -235,18 +235,38 @@
   };
 
   // ================= LOCAL & BROADCAST HELPERS =================
+  const memCache = new Map();
+
+  function cloneValue(val) {
+    if (typeof structuredClone === "function") {
+      try {
+        return structuredClone(val);
+      } catch {
+        // fallback below
+      }
+    }
+    return JSON.parse(JSON.stringify(val));
+  }
+
   function loadLocal(key, fallback) {
+    if (memCache.has(key)) {
+      return cloneValue(memCache.get(key));
+    }
     try {
       const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(fallback));
+      const parsed = raw ? JSON.parse(raw) : cloneValue(fallback);
+      memCache.set(key, parsed);
+      return cloneValue(parsed);
     } catch {
-      return JSON.parse(JSON.stringify(fallback));
+      return cloneValue(fallback);
     }
   }
 
   function saveLocal(key, data) {
     try {
-      localStorage.setItem(key, JSON.stringify(data));
+      const serialized = JSON.stringify(data);
+      localStorage.setItem(key, serialized);
+      memCache.set(key, JSON.parse(serialized));
       return true;
     } catch {
       return false;
@@ -272,11 +292,15 @@
   }
 
   if (bc) {
-    bc.onmessage = () => notifyChange("broadcast");
+    bc.onmessage = () => {
+      memCache.clear();
+      notifyChange("broadcast");
+    };
   }
 
   window.addEventListener("storage", (e) => {
     if (Object.values(STORAGE_KEYS).includes(e.key)) {
+      memCache.delete(e.key);
       notifyChange("storage");
     }
   });
@@ -314,6 +338,7 @@
       } catch {
         // ignore
       }
+      memCache.delete(STORAGE_KEYS.CLOUD_SESSION);
       return;
     }
     saveLocal(STORAGE_KEYS.CLOUD_SESSION, {
@@ -622,9 +647,9 @@
         supaFetch("hldh_services", { query: "?select=*&order=sort_order.asc" }),
       ]);
 
-      if (partsRows.length > 0) saveLocal(STORAGE_KEYS.PARTS, partsRows.map(mapPartFromDB));
-      if (careRows.length > 0) saveLocal(STORAGE_KEYS.CARE_PRODUCTS, careRows.map(mapCareFromDB));
-      if (svcRows.length > 0) saveLocal(STORAGE_KEYS.SERVICES, svcRows.map(mapServiceFromDB));
+      if (partsRows.length > 0 || localStorage.getItem(STORAGE_KEYS.PARTS) !== null) saveLocal(STORAGE_KEYS.PARTS, partsRows.map(mapPartFromDB));
+      if (careRows.length > 0 || localStorage.getItem(STORAGE_KEYS.CARE_PRODUCTS) !== null) saveLocal(STORAGE_KEYS.CARE_PRODUCTS, careRows.map(mapCareFromDB));
+      if (svcRows.length > 0 || localStorage.getItem(STORAGE_KEYS.SERVICES) !== null) saveLocal(STORAGE_KEYS.SERVICES, svcRows.map(mapServiceFromDB));
 
       if (options.includeTransactions && getCloudSession()) {
         const txRows = await supaFetch("hldh_transactions", { query: "?select=*&order=created_at.desc&limit=200", requireAuth: true });
@@ -821,16 +846,18 @@
         const delta = record.txType === "import" ? record.quantity : -record.quantity;
         if (record.division === "hoang-son") {
           const parts = this.getParts();
-          const p = parts.find((x) => x.id === record.itemId);
-          if (p) {
+          const found = parts.find((x) => x.id === record.itemId);
+          if (found) {
+            const p = { ...found };
             p.stockQty = Math.max(0, (Number(p.stockQty) || 0) + delta);
             p.status = p.stockQty === 0 ? "Đặt hàng 1-2 ngày" : p.stockQty <= 2 ? "Sắp hết" : "Sẵn hàng";
             await this.upsertPart(p);
           }
         } else if (record.division === "duc-hieu") {
           const prods = this.getCareProducts();
-          const p = prods.find((x) => x.id === record.itemId);
-          if (p) {
+          const found = prods.find((x) => x.id === record.itemId);
+          if (found) {
+            const p = { ...found };
             p.stockQty = Math.max(0, (Number(p.stockQty) || 0) + delta);
             p.status = p.stockQty === 0 ? "Tạm hết hàng" : p.stockQty <= 3 ? "Sắp hết hàng" : "Sẵn tại xưởng";
             await this.upsertCareProduct(p);

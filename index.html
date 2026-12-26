@@ -57,12 +57,12 @@
     <div id="adminWorkspace" hidden>
       <!-- Admin Navigation Tabs -->
       <nav class="adm-tabs" role="tablist" aria-label="Phân hệ quản lý">
-        <button type="button" class="adm-tab active" data-tab="dashboard">Tổng quan &amp; Xuất Excel</button>
-        <button type="button" class="adm-tab" data-tab="cars">Xe đã rửa (Đức Hiếu)</button>
-        <button type="button" class="adm-tab" data-tab="services">Quản lý Dịch vụ &amp; Giá</button>
-        <button type="button" class="adm-tab" data-tab="parts">Up hàng Phụ tùng Hoàng Sơn</button>
-        <button type="button" class="adm-tab" data-tab="inventory">Nhập / Xuất hàng &amp; Đồ chăm sóc</button>
-        <button type="button" class="adm-tab" data-tab="cloud">Đồng bộ Cloud &amp; Cài đặt</button>
+        <button type="button" class="adm-tab active" role="tab" aria-selected="true" data-tab="dashboard">Tổng quan &amp; Xuất Excel</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="cars">Xe đã rửa (Đức Hiếu)</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="services">Quản lý Dịch vụ &amp; Giá</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="parts">Up hàng Phụ tùng Hoàng Sơn</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="inventory">Nhập / Xuất hàng &amp; Đồ chăm sóc</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="cloud">Đồng bộ Cloud &amp; Cài đặt</button>
       </nav>
 
       <!-- TAB 1: DASHBOARD & EXCEL EXPORT -->
@@ -523,7 +523,7 @@
             <form id="cloudAuthForm" class="adm-form">
               <div class="field-group">
                 <label for="cloudAuthEmail">Email quản trị Supabase</label>
-                <input type="text" id="cloudAuthEmail" placeholder="VD: admin@hoanglongduchieu.vn" required />
+                <input type="email" id="cloudAuthEmail" placeholder="VD: email-quan-tri@gmail.com" required />
               </div>
               <div class="field-group">
                 <label for="cloudAuthPassword">Mật khẩu Supabase</label>

@@ -10,9 +10,24 @@
   const { CAR_TYPES, CARE_CAT_NAMES } = Store;
 
   let isUnlocked = false;
+  let activeTab = "dashboard";
   let uploadedPartImg = "./assets/parts-brake.jpg";
   let partSearchFilter = "";
   let txTypeFilter = "all";
+
+  async function withBusy(btn, busyLabel, task) {
+    if (!btn) return task();
+    if (btn.disabled) return;
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    if (busyLabel) btn.textContent = busyLabel;
+    try {
+      return await task();
+    } finally {
+      btn.disabled = false;
+      if (busyLabel) btn.textContent = prevText;
+    }
+  }
 
   function formatVND(amount) {
     return new Intl.NumberFormat("vi-VN").format(Number(amount) || 0) + "đ";
@@ -118,8 +133,14 @@
 
   // ================= TAB NAVIGATION =================
   function switchTab(tabId) {
-    document.querySelectorAll(".adm-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tabId));
-    document.querySelectorAll(".adm-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabId}`));
+    activeTab = tabId || "dashboard";
+    document.querySelectorAll(".adm-tab").forEach((t) => {
+      const active = t.dataset.tab === activeTab;
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.querySelectorAll(".adm-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${activeTab}`));
+    renderActivePanel();
   }
 
   document.querySelector(".adm-tabs")?.addEventListener("click", (e) => {
@@ -241,7 +262,7 @@
 
   document.getElementById("quickWashGrid")?.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-car-wash]");
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
     const key = btn.dataset.carWash;
     const car = CAR_TYPES[key];
     if (!car) return;
@@ -251,23 +272,26 @@
     const price = Number(washSvc?.prices?.[key]) || car.washPrice;
     const plate = document.getElementById("washPlateInput").value.trim().toUpperCase();
 
-    const res = await Store.recordTransaction({
-      txType: "wash",
-      division: "duc-hieu",
-      itemId: `wash_${key}`,
-      itemName: "Rửa xe tiêu chuẩn",
-      carType: car.label,
-      quantity: 1,
-      unitPrice: price,
-      note: plate,
+    await withBusy(btn, null, async () => {
+      const res = await Store.recordTransaction({
+        txType: "wash",
+        division: "duc-hieu",
+        itemId: `wash_${key}`,
+        itemName: "Rửa xe tiêu chuẩn",
+        carType: car.label,
+        quantity: 1,
+        unitPrice: price,
+        note: plate,
+      });
+      document.getElementById("washPlateInput").value = "";
+      renderAll();
+      notifySyncOutcome(`Đã ghi nhận +1 xe ${car.label} (${formatVND(price)})`, res);
     });
-    document.getElementById("washPlateInput").value = "";
-    renderAll();
-    notifySyncOutcome(`Đã ghi nhận +1 xe ${car.label} (${formatVND(price)})`, res);
   });
 
   document.getElementById("customServiceLogForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
     const division = document.getElementById("logSvcDivision").value;
     const carType = document.getElementById("logSvcCarType").value;
     const name = document.getElementById("logSvcName").value.trim();
@@ -275,26 +299,28 @@
     const note = document.getElementById("logSvcNote").value.trim();
     if (!name) return;
 
-    const res = await Store.recordTransaction({
-      txType: "wash",
-      division,
-      itemId: `svc_${Date.now()}`,
-      itemName: name,
-      carType,
-      quantity: 1,
-      unitPrice: amount,
-      note,
+    await withBusy(submitBtn, "Đang ghi...", async () => {
+      const res = await Store.recordTransaction({
+        txType: "wash",
+        division,
+        itemId: `svc_${Date.now()}`,
+        itemName: name,
+        carType,
+        quantity: 1,
+        unitPrice: amount,
+        note,
+      });
+      e.target.reset();
+      renderAll();
+      notifySyncOutcome(`Đã ghi nhận dịch vụ: ${name}`, res);
     });
-    e.target.reset();
-    renderAll();
-    notifySyncOutcome(`Đã ghi nhận dịch vụ: ${name}`, res);
   });
 
   document.getElementById("clearWashTxBtn")?.addEventListener("click", async () => {
     if (!confirm("Xóa toàn bộ lịch sử xe đã rửa & dịch vụ?")) return;
-    await Store.clearTransactions("wash");
+    const res = await Store.clearTransactions("wash");
     renderAll();
-    showToast("Đã xóa lịch sử rửa xe");
+    notifySyncOutcome("Đã xóa lịch sử rửa xe", res);
   });
 
   // ================= SERVICES & PRICING CRUD =================
@@ -330,6 +356,7 @@
 
   document.getElementById("serviceForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitBtn = document.getElementById("submitSvcBtn");
     const editId = document.getElementById("editSvcId").value;
     const existing = Store.getServices().find((s) => s.id === editId);
 
@@ -347,6 +374,16 @@
       .map((x) => x.trim())
       .filter(Boolean);
 
+    const extraTiers = Array.isArray(existing?.tiers)
+      ? existing.tiers.filter((t) => !/^(Sedan \/ CUV \/ SUV|MPV \/ Bán tải|Sedan \/ CUV \(từ\)|SUV \/ MPV \(từ\)|SUV \/ MPV \/ Bán tải \(từ\)|Film cách nhiệt)/i.test(t.label))
+      : [];
+
+    const fmtPrice = (val) => (val > 0 ? formatVND(val) : "Liên hệ báo giá");
+    const baseTiers = [
+      { label: "Sedan / CUV / SUV", price: fmtPrice(prices.sedan), highlight: prices.sedan > 0 },
+      { label: "MPV / Bán tải", price: fmtPrice(prices.mpv), highlight: prices.mpv > 0 },
+    ];
+
     const svcObj = {
       id: editId || `svc_${Date.now()}`,
       name: document.getElementById("svcName").value.trim(),
@@ -355,17 +392,16 @@
       shortDesc: document.getElementById("svcDesc").value.trim(),
       prices,
       items: items.length ? items : existing?.items || [],
-      tiers: [
-        { label: "Sedan / CUV / SUV", price: formatVND(prices.sedan), highlight: true },
-        { label: "MPV / Bán tải", price: formatVND(prices.mpv), highlight: true },
-      ],
+      tiers: [...baseTiers, ...extraTiers],
       sortOrder: existing?.sortOrder || Store.getServices().length + 1,
     };
 
-    const res = await Store.upsertService(svcObj);
-    resetSvcForm();
-    renderAll();
-    notifySyncOutcome(`Đã cập nhật dịch vụ "${svcObj.name}"`, res);
+    await withBusy(submitBtn, "Đang lưu...", async () => {
+      const res = await Store.upsertService(svcObj);
+      resetSvcForm();
+      renderAll();
+      notifySyncOutcome(`Đã cập nhật dịch vụ "${svcObj.name}"`, res);
+    });
   });
 
   document.getElementById("adminServicesBody")?.addEventListener("click", async (e) => {
@@ -394,14 +430,14 @@
     const delBtn = e.target.closest("[data-del-svc]");
     if (delBtn) {
       if (!confirm("Xóa dịch vụ này khỏi Web Khách?")) return;
-      await Store.deleteService(delBtn.dataset.delSvc);
+      const res = await Store.deleteService(delBtn.dataset.delSvc);
       renderAll();
-      showToast("Đã xóa dịch vụ");
+      notifySyncOutcome("Đã xóa dịch vụ", res);
     }
   });
 
   // ================= HOÀNG SƠN PARTS UPLOADER =================
-  function compressImage(file, maxSide = 680, quality = 0.78) {
+  function compressImage(file, maxSide = 520, quality = 0.75) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (ev) => {
@@ -422,7 +458,12 @@
           canvas.width = w;
           canvas.height = h;
           canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL("image/jpeg", quality));
+          const webpUrl = canvas.toDataURL("image/webp", quality);
+          if (webpUrl.startsWith("data:image/webp")) {
+            resolve(webpUrl);
+          } else {
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          }
         };
         img.onerror = reject;
         img.src = ev.target.result;
@@ -470,6 +511,7 @@
 
   document.getElementById("partForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitBtn = document.getElementById("submitPartBtn");
     const editId = document.getElementById("editPartId").value;
     const part = {
       id: editId || `hs_${Date.now()}`,
@@ -483,14 +525,16 @@
       image: uploadedPartImg || "./assets/parts-brake.jpg",
     };
 
-    try {
-      const res = await Store.upsertPart(part);
-      resetPartForm();
-      renderAll();
-      notifySyncOutcome(`Đã đăng "${part.name}" (${part.code})`, res);
-    } catch (err) {
-      showToast(err.message);
-    }
+    await withBusy(submitBtn, "Đang đăng...", async () => {
+      try {
+        const res = await Store.upsertPart(part);
+        resetPartForm();
+        renderAll();
+        notifySyncOutcome(`Đã đăng "${part.name}" (${part.code})`, res);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
   });
 
   function renderPartsPanel() {
@@ -528,9 +572,9 @@
 
   document.getElementById("resetPartsBtn")?.addEventListener("click", async () => {
     if (!confirm("Khôi phục lại danh mục phụ tùng mẫu ban đầu?")) return;
-    await Store.resetParts();
+    const res = await Store.resetParts();
     renderAll();
-    showToast("Đã khôi phục phụ tùng mẫu");
+    notifySyncOutcome("Đã khôi phục phụ tùng mẫu", res);
   });
 
   document.getElementById("adminPartsBody")?.addEventListener("click", async (e) => {
@@ -538,18 +582,20 @@
     if (impBtn) {
       const p = Store.getParts().find((x) => x.id === impBtn.dataset.quickImpPart);
       if (p) {
-        await Store.recordTransaction({
-          txType: "import",
-          division: "hoang-son",
-          itemId: p.id,
-          itemCode: p.code,
-          itemName: p.name,
-          quantity: 1,
-          unitPrice: p.price,
-          note: "Nhập nhanh +1",
+        await withBusy(impBtn, null, async () => {
+          const res = await Store.recordTransaction({
+            txType: "import",
+            division: "hoang-son",
+            itemId: p.id,
+            itemCode: p.code,
+            itemName: p.name,
+            quantity: 1,
+            unitPrice: p.price,
+            note: "Nhập nhanh +1",
+          });
+          renderAll();
+          notifySyncOutcome(`Đã nhập +1 ${p.code}`, res);
         });
-        renderAll();
-        showToast(`Đã nhập +1 ${p.code}`);
       }
       return;
     }
@@ -558,18 +604,24 @@
     if (expBtn) {
       const p = Store.getParts().find((x) => x.id === expBtn.dataset.quickExpPart);
       if (p) {
-        await Store.recordTransaction({
-          txType: "export",
-          division: "hoang-son",
-          itemId: p.id,
-          itemCode: p.code,
-          itemName: p.name,
-          quantity: 1,
-          unitPrice: p.price,
-          note: "Xuất bán nhanh",
+        const curStock = Number(p.stockQty) || 0;
+        if (curStock < 1 && !confirm(`Phụ tùng ${p.code} hiện hết tồn kho (${curStock}). Vẫn ghi nhận xuất bán 1 chiếc?`)) {
+          return;
+        }
+        await withBusy(expBtn, null, async () => {
+          const res = await Store.recordTransaction({
+            txType: "export",
+            division: "hoang-son",
+            itemId: p.id,
+            itemCode: p.code,
+            itemName: p.name,
+            quantity: 1,
+            unitPrice: p.price,
+            note: "Xuất bán nhanh",
+          });
+          renderAll();
+          notifySyncOutcome(`Đã xuất -1 ${p.code}`, res);
         });
-        renderAll();
-        showToast(`Đã xuất -1 ${p.code}`);
       }
       return;
     }
@@ -597,9 +649,10 @@
 
     const delBtn = e.target.closest("[data-del-part]");
     if (delBtn) {
-      await Store.deletePart(delBtn.dataset.delPart);
+      if (!confirm("Xóa phụ tùng này khỏi Web Khách?")) return;
+      const res = await Store.deletePart(delBtn.dataset.delPart);
       renderAll();
-      showToast("Đã xóa phụ tùng");
+      notifySyncOutcome("Đã xóa phụ tùng", res);
     }
   });
 
@@ -673,90 +726,107 @@
     const [division, id] = val.split("|");
     if (division === "hoang-son") {
       const p = Store.getParts().find((x) => x.id === id);
-      return p ? { division, id: p.id, code: p.code, name: p.name } : null;
+      return p ? { division, id: p.id, code: p.code, name: p.name, stockQty: Number(p.stockQty) || 0 } : null;
     }
     const c = Store.getCareProducts().find((x) => x.id === id);
-    return c ? { division, id: c.id, code: "", name: c.name } : null;
+    return c ? { division, id: c.id, code: "", name: c.name, stockQty: Number(c.stockQty) || 0 } : null;
   }
 
   document.getElementById("importForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
     const item = resolveSelectedOption(document.getElementById("impItemSelect").value);
     if (!item) return;
     const quantity = parseInt(document.getElementById("impQty").value, 10) || 1;
     const unitPrice = parseInt(document.getElementById("impUnitPrice").value, 10) || 0;
     const note = document.getElementById("impNote").value.trim();
 
-    const res = await Store.recordTransaction({
-      txType: "import",
-      division: item.division,
-      itemId: item.id,
-      itemCode: item.code,
-      itemName: item.name,
-      quantity,
-      unitPrice,
-      note,
+    await withBusy(submitBtn, "Đang nhập...", async () => {
+      const res = await Store.recordTransaction({
+        txType: "import",
+        division: item.division,
+        itemId: item.id,
+        itemCode: item.code,
+        itemName: item.name,
+        quantity,
+        unitPrice,
+        note,
+      });
+      document.getElementById("impNote").value = "";
+      renderAll();
+      notifySyncOutcome(`Đã nhập +${quantity} ${item.name}`, res);
     });
-    document.getElementById("impNote").value = "";
-    renderAll();
-    notifySyncOutcome(`Đã nhập +${quantity} ${item.name}`, res);
   });
 
   document.getElementById("exportForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
     const item = resolveSelectedOption(document.getElementById("expItemSelect").value);
     if (!item) return;
     const quantity = parseInt(document.getElementById("expQty").value, 10) || 1;
     const unitPrice = parseInt(document.getElementById("expUnitPrice").value, 10) || 0;
     const note = document.getElementById("expNote").value.trim();
 
-    const res = await Store.recordTransaction({
-      txType: "export",
-      division: item.division,
-      itemId: item.id,
-      itemCode: item.code,
-      itemName: item.name,
-      quantity,
-      unitPrice,
-      note,
+    if (quantity > item.stockQty) {
+      const ok = confirm(
+        `"${item.name}" hiện chỉ còn tồn ${item.stockQty}. Bạn đang xuất ${quantity} — vẫn xác nhận xuất và đưa tồn kho về 0?`
+      );
+      if (!ok) return;
+    }
+
+    await withBusy(submitBtn, "Đang xuất...", async () => {
+      const res = await Store.recordTransaction({
+        txType: "export",
+        division: item.division,
+        itemId: item.id,
+        itemCode: item.code,
+        itemName: item.name,
+        quantity,
+        unitPrice,
+        note,
+      });
+      document.getElementById("expNote").value = "";
+      renderAll();
+      notifySyncOutcome(`Đã xuất -${quantity} ${item.name}`, res);
     });
-    document.getElementById("expNote").value = "";
-    renderAll();
-    notifySyncOutcome(`Đã xuất -${quantity} ${item.name}`, res);
   });
 
   document.getElementById("careProductForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
     const qty = parseInt(document.getElementById("careQty").value, 10) || 0;
-    const res = await Store.upsertCareProduct({
-      id: `dh_${Date.now()}`,
-      name: document.getElementById("careName").value.trim(),
-      category: document.getElementById("careCat").value,
-      price: parseInt(document.getElementById("carePrice").value, 10) || 0,
-      stockQty: qty,
-      status: qty === 0 ? "Tạm hết hàng" : qty <= 3 ? "Sắp hết hàng" : "Sẵn tại xưởng",
-      desc: document.getElementById("careDesc").value.trim(),
+    await withBusy(submitBtn, "Đang thêm...", async () => {
+      const res = await Store.upsertCareProduct({
+        id: `dh_${Date.now()}`,
+        name: document.getElementById("careName").value.trim(),
+        category: document.getElementById("careCat").value,
+        price: parseInt(document.getElementById("carePrice").value, 10) || 0,
+        stockQty: qty,
+        status: qty === 0 ? "Tạm hết hàng" : qty <= 3 ? "Sắp hết hàng" : "Sẵn tại xưởng",
+        desc: document.getElementById("careDesc").value.trim(),
+      });
+      e.target.reset();
+      renderAll();
+      notifySyncOutcome("Đã thêm sản phẩm chăm sóc xe Đức Hiếu", res);
     });
-    e.target.reset();
-    renderAll();
-    notifySyncOutcome("Đã thêm sản phẩm chăm sóc xe Đức Hiếu", res);
   });
 
   document.getElementById("adminCareBody")?.addEventListener("click", async (e) => {
     const delBtn = e.target.closest("[data-del-care]");
     if (!delBtn) return;
-    await Store.deleteCareProduct(delBtn.dataset.delCare);
+    if (!confirm("Xóa sản phẩm chăm sóc xe này?")) return;
+    const res = await Store.deleteCareProduct(delBtn.dataset.delCare);
     renderAll();
-    showToast("Đã xóa sản phẩm");
+    notifySyncOutcome("Đã xóa sản phẩm", res);
   });
 
   // Shared Transaction Delete
   document.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-del-tx]");
     if (!btn) return;
-    await Store.deleteTransaction(btn.dataset.delTx);
+    const res = await Store.deleteTransaction(btn.dataset.delTx);
     renderAll();
-    showToast("Đã xóa dòng giao dịch");
+    notifySyncOutcome("Đã xóa dòng giao dịch", res);
   });
 
   // ================= EXPORT TO EXCEL CSV & JSON =================
@@ -867,19 +937,22 @@
 
   document.getElementById("cloudAuthForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const loginBtn = document.getElementById("cloudLoginBtn");
     const email = document.getElementById("cloudAuthEmail").value.trim();
     const password = document.getElementById("cloudAuthPassword").value;
-    try {
-      const sess = await Store.signInCloud(email, password);
-      document.getElementById("cloudAuthPassword").value = "";
-      updateSyncBadge();
-      renderCloudPanel();
-      await Store.syncFromCloud({ includeTransactions: true });
-      renderAll();
-      showToast(`Đã đăng nhập Cloud: ${sess?.user?.email || email}`);
-    } catch (err) {
-      showToast(`Lỗi đăng nhập Cloud: ${err.message}`);
-    }
+    await withBusy(loginBtn, "Đang đăng nhập...", async () => {
+      try {
+        const sess = await Store.signInCloud(email, password);
+        document.getElementById("cloudAuthPassword").value = "";
+        updateSyncBadge();
+        renderCloudPanel();
+        await Store.syncFromCloud({ includeTransactions: true });
+        renderAll();
+        showToast(`Đã đăng nhập Cloud: ${sess?.user?.email || email}`);
+      } catch (err) {
+        showToast(`Lỗi đăng nhập Cloud: ${err.message}`);
+      }
+    });
   });
 
   document.getElementById("cloudLogoutBtn")?.addEventListener("click", () => {
@@ -891,6 +964,7 @@
 
   document.getElementById("cloudConfigForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
     const url = document.getElementById("cloudUrlInput").value.trim();
     const key = document.getElementById("cloudKeyInput").value.trim();
     Store.saveCloudOverride(url, key);
@@ -899,22 +973,27 @@
       showToast("Đã chuyển về chế độ Cục bộ (Local)");
       return;
     }
-    try {
-      await Store.syncFromCloud({ includeTransactions: true });
-      renderAll();
-      showToast("Kết nối Supabase & đồng bộ thành công!");
-    } catch (err) {
-      showToast(`Lỗi kết nối Supabase: ${err.message}`);
-    }
+    await withBusy(submitBtn, "Đang đồng bộ...", async () => {
+      try {
+        await Store.syncFromCloud({ includeTransactions: true });
+        renderAll();
+        showToast("Kết nối Supabase & đồng bộ thành công!");
+      } catch (err) {
+        showToast(`Lỗi kết nối Supabase: ${err.message}`);
+      }
+    });
   });
 
-  document.getElementById("pushCloudBtn")?.addEventListener("click", async () => {
-    try {
-      const counts = await Store.pushAllToCloud();
-      showToast(`Đã đẩy lên Cloud: ${counts.parts} phụ tùng, ${counts.services} dịch vụ, ${counts.care} sản phẩm.`);
-    } catch (err) {
-      showToast(`Chưa đẩy được lên Cloud: ${err.message}`);
-    }
+  document.getElementById("pushCloudBtn")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    await withBusy(btn, "Đang đẩy dữ liệu...", async () => {
+      try {
+        const counts = await Store.pushAllToCloud();
+        showToast(`Đã đẩy lên Cloud: ${counts.parts} phụ tùng, ${counts.services} dịch vụ, ${counts.care} sản phẩm.`);
+      } catch (err) {
+        showToast(`Chưa đẩy được lên Cloud: ${err.message}`);
+      }
+    });
   });
 
   document.getElementById("copyConfigSnippetBtn")?.addEventListener("click", () => {
@@ -948,19 +1027,37 @@
   });
 
   // ================= MASTER RENDER =================
-  function renderAll() {
+  function renderActivePanel() {
     if (!isUnlocked) return;
     updateSyncBadge();
-    renderDashboard();
-    renderCarsPanel();
-    renderServicesPanel();
-    renderPartsPanel();
-    renderInventoryPanel();
-    renderCloudPanel();
+    switch (activeTab) {
+      case "cars":
+        renderCarsPanel();
+        break;
+      case "services":
+        renderServicesPanel();
+        break;
+      case "parts":
+        renderPartsPanel();
+        break;
+      case "inventory":
+        renderInventoryPanel();
+        break;
+      case "cloud":
+        renderCloudPanel();
+        break;
+      default:
+        renderDashboard();
+        break;
+    }
+  }
+
+  function renderAll() {
+    renderActivePanel();
   }
 
   updateSyncBadge();
   Store.onUpdate(() => {
-    if (isUnlocked) renderAll();
+    if (isUnlocked) renderActivePanel();
   });
 })();
