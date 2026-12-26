@@ -15,6 +15,7 @@
     TRANSACTIONS: "hldh_transactions_v3",
     CLOUD_OVERRIDE: "hldh_cloud_override_v3",
     CLOUD_SESSION: "hldh_cloud_session_v3",
+    GSHEET_CONFIG: "hldh_gsheet_config_v1",
   };
 
   const CHANNEL_NAME = "hldh_live_sync_channel";
@@ -918,6 +919,61 @@
 
       const query = txType ? `?tx_type=eq.${encodeURIComponent(txType)}` : "?id=neq.__none__";
       return tryCloudWrite(() => supaFetch("hldh_transactions", { method: "DELETE", query, requireAuth: true }));
+    },
+
+    getGoogleSheetConfig() {
+      const saved = loadLocal(STORAGE_KEYS.GSHEET_CONFIG, null) || {};
+      return {
+        webhookUrl: String(saved.webhookUrl || "").trim(),
+        sheetUrl: String(saved.sheetUrl || "").trim(),
+      };
+    },
+
+    saveGoogleSheetConfig(webhookUrl, sheetUrl) {
+      const cleanWebhook = String(webhookUrl || "").trim();
+      const cleanSheet = String(sheetUrl || "").trim();
+      saveLocal(STORAGE_KEYS.GSHEET_CONFIG, { webhookUrl: cleanWebhook, sheetUrl: cleanSheet });
+      return { webhookUrl: cleanWebhook, sheetUrl: cleanSheet };
+    },
+
+    async uploadPartImage(blob, originalName = "part.webp") {
+      const cfg = getCloudConfig();
+      if (!cfg.enabled) return { uploaded: false, reason: "local" };
+      const token = await ensureFreshToken();
+      if (!token) return { uploaded: false, reason: "no_auth" };
+
+      const mime = blob?.type || "image/webp";
+      const ext = mime.includes("webp") ? "webp" : mime.includes("png") ? "png" : "jpg";
+      const slug = String(originalName || "part")
+        .replace(/\.[^.]+$/, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 32) || "part";
+      const objectPath = `${slug}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+
+      try {
+        const res = await fetch(`${cfg.url}/storage/v1/object/part-images/${objectPath}`, {
+          method: "POST",
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${token}`,
+            "Content-Type": mime,
+            "x-upsert": "true",
+          },
+          body: blob,
+        });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          return { uploaded: false, reason: `HTTP ${res.status}: ${txt || res.statusText}` };
+        }
+        return {
+          uploaded: true,
+          publicUrl: `${cfg.url}/storage/v1/object/public/part-images/${objectPath}`,
+        };
+      } catch (err) {
+        return { uploaded: false, reason: err.message };
+      }
     },
 
     exportFullBackup() {

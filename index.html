@@ -4,8 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0a192f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="QL Nội Bộ HLDH" />
   <title>Quản Lý Nội Bộ — Công ty Cổ phần Hoàng Long Đức Hiếu</title>
   <link rel="icon" type="image/png" href="./assets/logos/hldh-main.png" />
+  <link rel="apple-touch-icon" href="./assets/logos/hldh-main.png" />
+  <link rel="manifest" href="./admin-manifest.webmanifest" />
   <link rel="stylesheet" href="./assets/fonts/fonts.css" />
   <link rel="stylesheet" href="./admin.css" />
 </head>
@@ -70,6 +75,17 @@
 
     <!-- ================= MAIN ADMIN WORKSPACE ================= -->
     <div id="adminWorkspace" hidden>
+      <!-- Cloud Auth Reminder Banner (shown only when Cloud is configured but Admin hasn't signed in) -->
+      <div class="cloud-warn-banner" id="cloudWarnBanner" role="status" hidden>
+        <div class="cloud-warn-copy">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+          </svg>
+          <span><strong>Chưa đăng nhập Admin Cloud:</strong> Thao tác hiện chỉ lưu cục bộ trên máy này và chưa đồng bộ sang Web Khách.</span>
+        </div>
+        <button type="button" class="adm-btn adm-btn-primary btn-xs" id="jumpCloudAuthBtn">Đăng nhập Cloud ngay</button>
+      </div>
+
       <!-- Admin Navigation Tabs -->
       <nav class="adm-tabs" role="tablist" aria-label="Phân hệ quản lý">
         <button type="button" class="adm-tab active" role="tab" aria-selected="true" data-tab="dashboard">Tổng quan &amp; Xuất Excel</button>
@@ -82,6 +98,23 @@
 
       <!-- TAB 1: DASHBOARD & EXCEL EXPORT -->
       <section class="adm-panel active" id="panel-dashboard">
+        <div class="date-filter-bar" aria-label="Lọc báo cáo theo thời gian">
+          <div class="date-preset-group" id="datePresetGroup">
+            <button type="button" class="date-preset-btn active" data-date-preset="all">Tất cả</button>
+            <button type="button" class="date-preset-btn" data-date-preset="today">Hôm nay</button>
+            <button type="button" class="date-preset-btn" data-date-preset="7d">7 ngày</button>
+            <button type="button" class="date-preset-btn" data-date-preset="month">Tháng này</button>
+          </div>
+          <div class="date-inputs">
+            <label for="dashDateFrom" class="sr-only">Từ ngày</label>
+            <input type="date" id="dashDateFrom" aria-label="Từ ngày" />
+            <span class="date-sep">–</span>
+            <label for="dashDateTo" class="sr-only">Đến ngày</label>
+            <input type="date" id="dashDateTo" aria-label="Đến ngày" />
+            <span class="date-range-badge" id="dashRangeBadge">Toàn thời gian</span>
+          </div>
+        </div>
+
         <div class="kpi-row">
           <div class="kpi-box">
             <span class="kpi-lbl">Số xe đã rửa / dịch vụ</span>
@@ -108,19 +141,40 @@
         <div class="adm-card">
           <div class="card-head">
             <div>
-              <h2>Xuất dữ liệu ra Excel / CSV &amp; Sao lưu</h2>
-              <p class="muted">Các tệp `.csv` hỗ trợ mở trực tiếp bằng Microsoft Excel hoặc Google Sheets với đầy đủ tiếng Việt có dấu.</p>
+              <h2>Xuất Excel (.xlsx), Google Trang tính &amp; Sao lưu</h2>
+              <p class="muted">Tệp <code>.xlsx</code> chuẩn định dạng Microsoft Excel, Apple Numbers &amp; Google Sheets (tự tách cột tiếng Việt, định dạng tiền tệ &amp; công thức tổng, tự lọc theo khoảng ngày phía trên).</p>
             </div>
           </div>
           <div class="export-grid">
-            <button type="button" class="adm-btn adm-btn-primary" id="expWashCsvBtn">Xuất Excel Xe đã rửa (.csv)</button>
-            <button type="button" class="adm-btn adm-btn-outline" id="expTxCsvBtn">Xuất Excel Nhập / Xuất hàng (.csv)</button>
-            <button type="button" class="adm-btn adm-btn-outline" id="expStockCsvBtn">Xuất Excel Tồn kho hiện tại (.csv)</button>
-            <button type="button" class="adm-btn adm-btn-outline" id="expJsonBackupBtn">Sao lưu toàn bộ (.json)</button>
+            <button type="button" class="adm-btn adm-btn-primary" id="expAllXlsxBtn">Xuất Excel Tổng hợp 3 Sheet (.xlsx)</button>
+            <button type="button" class="adm-btn adm-btn-outline" id="expWashXlsxBtn">Xe đã rửa (.xlsx)</button>
+            <button type="button" class="adm-btn adm-btn-outline" id="expTxXlsxBtn">Nhập / Xuất (.xlsx)</button>
+            <button type="button" class="adm-btn adm-btn-outline" id="expStockXlsxBtn">Tồn kho (.xlsx)</button>
+            <button type="button" class="adm-btn adm-btn-outline" id="expJsonBackupBtn">Sao lưu (.json)</button>
             <label class="adm-btn adm-btn-outline file-btn">
-              <span>Khôi phục từ (.json)</span>
+              <span>Khôi phục (.json)</span>
               <input type="file" id="impJsonBackupInput" accept="application/json,.json" hidden />
             </label>
+          </div>
+
+          <div class="gsheet-bar">
+            <div class="gsheet-bar-head">
+              <strong>Google Trang tính (Google Sheets)</strong>
+              <span class="muted small-txt" id="gsheetStatusHint">Chọn bảng để mở &amp; dán nhanh (Cmd/Ctrl+V) hoặc đẩy thẳng lên file Google Sheet cố định của công ty.</span>
+            </div>
+            <div class="gsheet-controls">
+              <select id="gsheetReportSelect" aria-label="Chọn bảng xuất sang Google Trang tính">
+                <option value="wash">Bảng Xe đã rửa &amp; Dịch vụ</option>
+                <option value="tx">Bảng Nhập / Xuất kho</option>
+                <option value="stock">Bảng Tồn kho hiện tại</option>
+              </select>
+              <button type="button" class="adm-btn adm-btn-import" id="openGoogleSheetBtn">Copy &amp; Mở Google Trang tính</button>
+              <button type="button" class="adm-btn adm-btn-outline" id="pushGoogleSheetBtn">Đẩy thẳng lên Google Sheet công ty</button>
+              <a href="#" target="_blank" rel="noopener" class="adm-btn adm-btn-outline" id="openLinkedSheetLink" hidden>
+                <span>Mở Sheet công ty</span>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>
+              </a>
+            </div>
           </div>
         </div>
 
@@ -482,8 +536,15 @@
 
         <!-- Care Products Simple Manager -->
         <div class="adm-card">
-          <h3>Thêm sản phẩm chăm sóc xe (AUTO Đức Hiếu)</h3>
+          <div class="card-head">
+            <div>
+              <h3 id="careFormHeading">Thêm sản phẩm chăm sóc xe (AUTO Đức Hiếu)</h3>
+              <p class="muted">Thêm mới hoặc bấm <strong>Sửa</strong> ở danh sách dưới để cập nhật giá, tồn kho &amp; mô tả.</p>
+            </div>
+            <button type="button" class="text-muted-link" id="cancelCareEditBtn" hidden>Hủy sửa</button>
+          </div>
           <form id="careProductForm" class="adm-form">
+            <input type="hidden" id="editCareId" value="" />
             <div class="form-row-4">
               <div class="field-group">
                 <label for="careName">Tên sản phẩm *</label>
@@ -512,7 +573,7 @@
                 <input type="text" id="careDesc" placeholder="Công dụng hoặc hướng dẫn ngắn..." />
               </div>
               <div class="field-group align-end">
-                <button type="submit" class="adm-btn adm-btn-outline">Thêm đồ chăm sóc xe</button>
+                <button type="submit" class="adm-btn adm-btn-primary" id="submitCareBtn">Thêm đồ chăm sóc xe</button>
               </div>
             </div>
           </form>
@@ -520,7 +581,7 @@
           <div class="table-wrap mt-16">
             <table class="adm-table">
               <thead>
-                <tr><th>Sản phẩm Đức Hiếu</th><th>Nhóm</th><th>Giá bán</th><th>Tồn</th><th>Trạng thái</th><th></th></tr>
+                <tr><th>Sản phẩm Đức Hiếu</th><th>Nhóm</th><th>Giá bán</th><th>Tồn</th><th>Trạng thái</th><th>Thao tác</th></tr>
               </thead>
               <tbody id="adminCareBody"></tbody>
             </table>
@@ -587,8 +648,34 @@
                 <h4>Mã SQL tạo bảng Supabase (<code>supabase-setup.sql</code>)</h4>
                 <button type="button" class="text-muted-link" id="copySqlBtn">Copy SQL</button>
               </div>
-              <pre class="sql-preview" id="sqlPreviewBox">-- Nhấn Copy SQL để sao chép toàn bộ cấu trúc 4 bảng:
--- hldh_parts, hldh_care_products, hldh_services, hldh_transactions</pre>
+              <pre class="sql-preview" id="sqlPreviewBox">-- Nhấn Copy SQL để sao chép toàn bộ cấu trúc 4 bảng + bucket Storage:
+-- hldh_parts, hldh_care_products, hldh_services, hldh_transactions, part-images</pre>
+            </div>
+
+            <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;" />
+
+            <div id="gsheetSetupCard">
+              <div class="card-head">
+                <div>
+                  <h4>Liên kết Google Trang tính (Đồng bộ 1 chạm)</h4>
+                  <p class="muted small-txt">Tạo file Google Sheet → Tiện ích mở rộng → Apps Script → dán mã dưới → Triển khai Web App (Anyone) rồi dán URL vào đây.</p>
+                </div>
+                <button type="button" class="text-muted-link" id="copyGasBtn">Copy mã Apps Script</button>
+              </div>
+              <form id="gsheetConfigForm" class="adm-form">
+                <div class="field-group">
+                  <label for="gsheetWebhookInput">Google Apps Script Web App URL</label>
+                  <input type="url" id="gsheetWebhookInput" placeholder="https://script.google.com/macros/s/.../exec" />
+                </div>
+                <div class="field-group">
+                  <label for="gsheetUrlInput">Link file Google Trang tính (tùy chọn — để mở nhanh)</label>
+                  <input type="url" id="gsheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/..." />
+                </div>
+                <div class="export-grid">
+                  <button type="submit" class="adm-btn adm-btn-primary">Lưu liên kết Google Sheets</button>
+                  <button type="button" class="adm-btn adm-btn-outline" id="testGsheetPushBtn">Đẩy thử 3 bảng lên ngay</button>
+                </div>
+              </form>
             </div>
           </div>
         </div>
@@ -600,6 +687,7 @@
 
   <script src="./supabase-config.js"></script>
   <script src="./store.js"></script>
+  <script src="./xlsx-exporter.js"></script>
   <script src="./admin.js"></script>
 </body>
 </html>

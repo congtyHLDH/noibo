@@ -14,6 +14,78 @@
   let uploadedPartImg = "./assets/parts-brake.jpg";
   let partSearchFilter = "";
   let txTypeFilter = "all";
+  let datePreset = "all";
+  let dateFrom = "";
+  let dateTo = "";
+
+  const DIVISION_LABELS = {
+    "duc-hieu": "AUTO Đức Hiếu",
+    "hoang-son": "Phụ tùng Hoàng Sơn",
+    "hoang-long": "Bơm kim Hoàng Long",
+  };
+
+  function toLocalYMD(d) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function applyDatePreset(preset) {
+    datePreset = preset || "all";
+    const now = new Date();
+    if (datePreset === "today") {
+      const ymd = toLocalYMD(now);
+      dateFrom = ymd;
+      dateTo = ymd;
+    } else if (datePreset === "7d") {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 6);
+      dateFrom = toLocalYMD(start);
+      dateTo = toLocalYMD(now);
+    } else if (datePreset === "month") {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      dateFrom = toLocalYMD(start);
+      dateTo = toLocalYMD(now);
+    } else if (datePreset === "all") {
+      dateFrom = "";
+      dateTo = "";
+    }
+    const fromEl = document.getElementById("dashDateFrom");
+    const toEl = document.getElementById("dashDateTo");
+    if (fromEl) fromEl.value = dateFrom;
+    if (toEl) toEl.value = dateTo;
+    document.querySelectorAll("#datePresetGroup [data-date-preset]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.datePreset === datePreset);
+    });
+  }
+
+  function getDateFilteredTransactions() {
+    const all = Store.getTransactions();
+    if (!dateFrom && !dateTo) return all;
+    const startMs = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : -Infinity;
+    const endMs = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : Infinity;
+    return all.filter((t) => {
+      const ms = new Date(t.createdAt).getTime();
+      return ms >= startMs && ms <= endMs;
+    });
+  }
+
+  function getDateRangeLabel() {
+    if (datePreset === "today") return `Hôm nay (${dateFrom.split("-").reverse().join("/")})`;
+    if (datePreset === "7d") return `7 ngày gần nhất (${dateFrom.split("-").reverse().join("/")} – ${dateTo.split("-").reverse().join("/")})`;
+    if (datePreset === "month") return `Tháng ${new Date().getMonth() + 1}/${new Date().getFullYear()}`;
+    if (dateFrom || dateTo) {
+      const f = dateFrom ? dateFrom.split("-").reverse().join("/") : "...";
+      const t = dateTo ? dateTo.split("-").reverse().join("/") : "...";
+      return `${f} – ${t}`;
+    }
+    return "Toàn thời gian";
+  }
+
+  function getDateRangeFileSuffix() {
+    if (dateFrom && dateTo && dateFrom === dateTo) return dateFrom;
+    if (dateFrom && dateTo) return `${dateFrom}_den_${dateTo}`;
+    return new Date().toISOString().slice(0, 10);
+  }
 
   async function withBusy(btn, busyLabel, task) {
     if (!btn) return task();
@@ -156,26 +228,56 @@
   // ================= SYNC BADGE =================
   function updateSyncBadge() {
     const badge = document.getElementById("syncStatusBadge");
+    const warnBanner = document.getElementById("cloudWarnBanner");
     const cfg = Store.getCloudConfig();
     const sess = Store.getCloudSession();
-    if (!badge) return;
-    if (cfg.enabled && sess) {
-      badge.textContent = `Cloud Đã kết nối · ${sess.user?.email || "Admin"}`;
-      badge.classList.add("cloud-on");
-    } else if (cfg.enabled) {
-      badge.textContent = "Cloud Sẵn sàng (Chưa đăng nhập Admin)";
-      badge.classList.remove("cloud-on");
-    } else {
-      badge.textContent = "Cục bộ · Tự đồng bộ cùng máy";
-      badge.classList.remove("cloud-on");
+    if (badge) {
+      if (cfg.enabled && sess) {
+        badge.textContent = `Cloud Đã kết nối · ${sess.user?.email || "Admin"}`;
+        badge.classList.add("cloud-on");
+      } else if (cfg.enabled) {
+        badge.textContent = "Cloud Sẵn sàng (Chưa đăng nhập Admin)";
+        badge.classList.remove("cloud-on");
+      } else {
+        badge.textContent = "Cục bộ · Tự đồng bộ cùng máy";
+        badge.classList.remove("cloud-on");
+      }
+    }
+    if (warnBanner) {
+      warnBanner.hidden = !(cfg.enabled && !sess);
     }
   }
 
+  document.getElementById("jumpCloudAuthBtn")?.addEventListener("click", () => {
+    switchTab("cloud");
+    setTimeout(() => document.getElementById("cloudAuthEmail")?.focus(), 80);
+  });
+
   // ================= RENDER DASHBOARD & TRANSACTIONS =================
   function renderDashboard() {
-    const txs = Store.getTransactions();
+    const txs = getDateFilteredTransactions();
     const parts = Store.getParts();
     const care = Store.getCareProducts();
+
+    const rangeBadge = document.getElementById("dashRangeBadge");
+    if (rangeBadge) rangeBadge.textContent = getDateRangeLabel();
+
+    const gsCfg = Store.getGoogleSheetConfig();
+    const linkedLink = document.getElementById("openLinkedSheetLink");
+    const gsHint = document.getElementById("gsheetStatusHint");
+    if (linkedLink) {
+      if (gsCfg.sheetUrl && /^https?:\/\//i.test(gsCfg.sheetUrl)) {
+        linkedLink.href = gsCfg.sheetUrl;
+        linkedLink.hidden = false;
+      } else {
+        linkedLink.hidden = true;
+      }
+    }
+    if (gsHint) {
+      gsHint.textContent = gsCfg.webhookUrl
+        ? "Đã liên kết Google Sheet công ty — bấm 'Đẩy thẳng lên Google Sheet công ty' để cập nhật cả 3 bảng trong 1 chạm."
+        : "Chọn bảng để mở & dán nhanh (Cmd/Ctrl+V) hoặc gắn URL Apps Script ở tab Đồng bộ Cloud để đẩy thẳng 1 chạm.";
+    }
 
     const washTxs = txs.filter((t) => t.txType === "wash");
     const expTxs = txs.filter((t) => t.txType === "export");
@@ -209,7 +311,7 @@
 
     tbody.innerHTML = filteredTxs.length
       ? filteredTxs
-          .slice(0, 60)
+          .slice(0, 80)
           .map(
             (t) => `
           <tr>
@@ -223,8 +325,25 @@
           </tr>`
           )
           .join("")
-      : `<tr><td colspan="7" class="muted">Chưa có giao dịch nào được ghi nhận.</td></tr>`;
+      : `<tr><td colspan="7" class="muted">Không có giao dịch nào trong khoảng thời gian đã chọn.</td></tr>`;
   }
+
+  document.getElementById("datePresetGroup")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-date-preset]");
+    if (!btn) return;
+    applyDatePreset(btn.dataset.datePreset);
+    renderDashboard();
+  });
+
+  ["dashDateFrom", "dashDateTo"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("change", () => {
+      datePreset = "custom";
+      dateFrom = document.getElementById("dashDateFrom").value || "";
+      dateTo = document.getElementById("dashDateTo").value || "";
+      document.querySelectorAll("#datePresetGroup [data-date-preset]").forEach((btn) => btn.classList.remove("active"));
+      renderDashboard();
+    });
+  });
 
   document.getElementById("txFilterSelect")?.addEventListener("change", (e) => {
     txTypeFilter = e.target.value;
@@ -488,7 +607,7 @@
   });
 
   // ================= HOÀNG SƠN PARTS UPLOADER =================
-  function compressImage(file, maxSide = 520, quality = 0.75) {
+  function compressImageToBlob(file, maxSide = 760, quality = 0.8) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (ev) => {
@@ -509,12 +628,20 @@
           canvas.width = w;
           canvas.height = h;
           canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-          const webpUrl = canvas.toDataURL("image/webp", quality);
-          if (webpUrl.startsWith("data:image/webp")) {
-            resolve(webpUrl);
-          } else {
-            resolve(canvas.toDataURL("image/jpeg", quality));
-          }
+
+          const toBlobWithMime = (mime) =>
+            new Promise((res) => {
+              canvas.toBlob((blob) => res(blob), mime, quality);
+            });
+
+          toBlobWithMime("image/webp").then(async (blob) => {
+            if (blob && blob.type === "image/webp") {
+              resolve({ blob, dataUrl: canvas.toDataURL("image/webp", quality) });
+            } else {
+              const jpgBlob = await toBlobWithMime("image/jpeg");
+              resolve({ blob: jpgBlob, dataUrl: canvas.toDataURL("image/jpeg", quality) });
+            }
+          });
         };
         img.onerror = reject;
         img.src = ev.target.result;
@@ -527,15 +654,30 @@
   document.getElementById("partFileInput")?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    document.getElementById("partUploadHint").textContent = "Đang nén ảnh...";
+    const hintEl = document.getElementById("partUploadHint");
+    hintEl.textContent = "Đang nén ảnh...";
     try {
-      const url = await compressImage(file);
-      uploadedPartImg = url;
-      document.getElementById("partPreviewImg").src = url;
+      const { blob, dataUrl } = await compressImageToBlob(file);
+      const kb = Math.max(1, Math.round((blob?.size || dataUrl.length) / 1024));
+
+      if (blob && Store.getCloudConfig().enabled && Store.getCloudSession()) {
+        hintEl.textContent = `Đang tải ảnh (${kb}KB) lên Supabase Storage...`;
+        const up = await Store.uploadPartImage(blob, file.name);
+        if (up.uploaded && up.publicUrl) {
+          uploadedPartImg = up.publicUrl;
+          document.getElementById("partPreviewImg").src = up.publicUrl;
+          document.getElementById("partImageUrl").value = up.publicUrl;
+          hintEl.textContent = `Đã lưu "${file.name}" (${kb}KB) lên Supabase Storage (nhẹ & tải nhanh 4G).`;
+          return;
+        }
+      }
+
+      uploadedPartImg = dataUrl;
+      document.getElementById("partPreviewImg").src = dataUrl;
       document.getElementById("partImageUrl").value = "";
-      document.getElementById("partUploadHint").textContent = `Đã tải "${file.name}" (${Math.round(url.length / 1024)}KB)`;
+      hintEl.textContent = `Đã nén "${file.name}" (${kb}KB · lưu cục bộ; đăng nhập Cloud để lưu Storage).`;
     } catch {
-      document.getElementById("partUploadHint").textContent = "Không đọc được file ảnh này.";
+      hintEl.textContent = "Không đọc được file ảnh này.";
     }
   });
 
@@ -765,7 +907,12 @@
         <td><strong>${formatVND(c.price)}</strong></td>
         <td><strong>${c.stockQty ?? 0}</strong></td>
         <td>${escapeHTML(c.status)}</td>
-        <td><button type="button" class="mini-btn del" data-del-care="${escapeHTML(c.id)}">Xóa</button></td>
+        <td>
+          <div class="tbl-actions">
+            <button type="button" class="mini-btn" data-edit-care="${escapeHTML(c.id)}">Sửa</button>
+            <button type="button" class="mini-btn del" data-del-care="${escapeHTML(c.id)}">Xóa</button>
+          </div>
+        </td>
       </tr>`
       )
       .join("");
@@ -845,13 +992,28 @@
     });
   });
 
+  function resetCareForm() {
+    document.getElementById("careProductForm")?.reset();
+    const idEl = document.getElementById("editCareId");
+    if (idEl) idEl.value = "";
+    const heading = document.getElementById("careFormHeading");
+    if (heading) heading.textContent = "Thêm sản phẩm chăm sóc xe (AUTO Đức Hiếu)";
+    const btn = document.getElementById("submitCareBtn");
+    if (btn) btn.textContent = "Thêm đồ chăm sóc xe";
+    const cancelBtn = document.getElementById("cancelCareEditBtn");
+    if (cancelBtn) cancelBtn.hidden = true;
+  }
+
+  document.getElementById("cancelCareEditBtn")?.addEventListener("click", resetCareForm);
+
   document.getElementById("careProductForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const submitBtn = document.getElementById("submitCareBtn");
+    const editId = document.getElementById("editCareId")?.value || "";
     const qty = parseInt(document.getElementById("careQty").value, 10) || 0;
-    await withBusy(submitBtn, "Đang thêm...", async () => {
+    await withBusy(submitBtn, editId ? "Đang cập nhật..." : "Đang thêm...", async () => {
       const res = await Store.upsertCareProduct({
-        id: `dh_${Date.now()}`,
+        id: editId || `dh_${Date.now()}`,
         name: document.getElementById("careName").value.trim(),
         category: document.getElementById("careCat").value,
         price: parseInt(document.getElementById("carePrice").value, 10) || 0,
@@ -859,17 +1021,35 @@
         status: qty === 0 ? "Tạm hết hàng" : qty <= 3 ? "Sắp hết hàng" : "Sẵn tại xưởng",
         desc: document.getElementById("careDesc").value.trim(),
       });
-      e.target.reset();
+      resetCareForm();
       renderAll();
-      notifySyncOutcome("Đã thêm sản phẩm chăm sóc xe Đức Hiếu", res);
+      notifySyncOutcome(editId ? "Đã cập nhật sản phẩm chăm sóc xe Đức Hiếu" : "Đã thêm sản phẩm chăm sóc xe Đức Hiếu", res);
     });
   });
 
   document.getElementById("adminCareBody")?.addEventListener("click", async (e) => {
+    const editBtn = e.target.closest("[data-edit-care]");
+    if (editBtn) {
+      const c = Store.getCareProducts().find((x) => x.id === editBtn.dataset.editCare);
+      if (!c) return;
+      document.getElementById("editCareId").value = c.id;
+      document.getElementById("careName").value = c.name;
+      document.getElementById("careCat").value = c.category || "dung-dich";
+      document.getElementById("carePrice").value = c.price ?? 0;
+      document.getElementById("careQty").value = c.stockQty ?? 0;
+      document.getElementById("careDesc").value = c.desc || "";
+      document.getElementById("careFormHeading").textContent = `Đang sửa: ${c.name}`;
+      document.getElementById("submitCareBtn").textContent = "Lưu thay đổi sản phẩm";
+      document.getElementById("cancelCareEditBtn").hidden = false;
+      document.getElementById("careProductForm")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
     const delBtn = e.target.closest("[data-del-care]");
     if (!delBtn) return;
     if (!confirm("Xóa sản phẩm chăm sóc xe này?")) return;
     const res = await Store.deleteCareProduct(delBtn.dataset.delCare);
+    if (document.getElementById("editCareId")?.value === delBtn.dataset.delCare) resetCareForm();
     renderAll();
     notifySyncOutcome("Đã xóa sản phẩm", res);
   });
@@ -895,7 +1075,7 @@
     });
   });
 
-  // ================= EXPORT TO EXCEL CSV & JSON =================
+  // ================= EXPORT TO NATIVE EXCEL (.XLSX), GOOGLE SHEETS & JSON =================
   function downloadFile(filename, content, mimeType) {
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -908,56 +1088,170 @@
     URL.revokeObjectURL(url);
   }
 
-  function toCSV(headers, rows) {
-    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))];
-    return "\uFEFF" + lines.join("\r\n"); // UTF-8 BOM for clean Vietnamese in Excel
+  function buildWashSheetSpec() {
+    const rangeLabel = getDateRangeLabel();
+    const rows = getDateFilteredTransactions()
+      .filter((t) => t.txType === "wash")
+      .map((t) => [
+        formatDateTime(t.createdAt),
+        DIVISION_LABELS[t.division] || t.division,
+        t.itemName,
+        t.carType || "-",
+        Number(t.totalAmount) || 0,
+        t.note || "",
+      ]);
+    return {
+      name: "Xe đã rửa",
+      title: "BÁO CÁO XE ĐÃ RỬA & DỊCH VỤ — CÔNG TY CP HOÀNG LONG ĐỨC HIẾU",
+      subtitle: `Kỳ báo cáo: ${rangeLabel} · Xuất lúc ${formatDateTime(new Date().toISOString())}`,
+      headers: ["Thời gian", "Đơn vị", "Dịch vụ", "Cỡ xe", "Số tiền (VNĐ)", "Biển số / Ghi chú"],
+      rows,
+      numericCols: [4],
+      sumCols: [4],
+    };
   }
 
-  document.getElementById("expWashCsvBtn")?.addEventListener("click", () => {
-    const rows = Store.getTransactions()
-      .filter((t) => t.txType === "wash")
-      .map((t) => [formatDateTime(t.createdAt), t.division, t.itemName, t.carType, t.totalAmount, t.note]);
-    downloadFile(
-      `bao-cao-rua-xe-${new Date().toISOString().slice(0, 10)}.csv`,
-      toCSV(["Thoi gian", "Don vi", "Dich vu", "Co xe", "So tien (VND)", "Bien so / Ghi chu"], rows),
-      "text/csv;charset=utf-8;"
-    );
-    showToast("Đã xuất file Excel (.csv) Xe đã rửa");
-  });
-
-  document.getElementById("expTxCsvBtn")?.addEventListener("click", () => {
-    const rows = Store.getTransactions()
+  function buildTxSheetSpec() {
+    const rangeLabel = getDateRangeLabel();
+    const rows = getDateFilteredTransactions()
       .filter((t) => t.txType === "import" || t.txType === "export")
       .map((t) => [
         formatDateTime(t.createdAt),
-        t.txType === "import" ? "Nhap hang" : "Xuat hang",
-        t.division,
-        t.itemCode,
+        t.txType === "import" ? "Nhập kho" : "Xuất / Bán",
+        DIVISION_LABELS[t.division] || t.division,
+        t.itemCode || "-",
         t.itemName,
-        t.quantity,
-        t.unitPrice,
-        t.totalAmount,
-        t.note,
+        Number(t.quantity) || 0,
+        Number(t.unitPrice) || 0,
+        Number(t.totalAmount) || 0,
+        t.note || "",
       ]);
-    downloadFile(
-      `bao-cao-nhap-xuat-${new Date().toISOString().slice(0, 10)}.csv`,
-      toCSV(["Thoi gian", "Loai phieu", "Don vi", "Ma hang", "Ten hang", "So luong", "Don gia", "Thanh tien", "Ghi chu"], rows),
-      "text/csv;charset=utf-8;"
-    );
-    showToast("Đã xuất file Excel (.csv) Nhập / Xuất hàng");
+    return {
+      name: "Nhập - Xuất kho",
+      title: "BÁO CÁO NHẬP / XUẤT KHO — CÔNG TY CP HOÀNG LONG ĐỨC HIẾU",
+      subtitle: `Kỳ báo cáo: ${rangeLabel} · Xuất lúc ${formatDateTime(new Date().toISOString())}`,
+      headers: ["Thời gian", "Loại phiếu", "Đơn vị", "Mã hàng", "Tên hàng", "Số lượng", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)", "Ghi chú"],
+      rows,
+      numericCols: [5, 6, 7],
+      sumCols: [5, 7],
+    };
+  }
+
+  function buildStockSheetSpec() {
+    const partRows = Store.getParts().map((p) => [
+      "Phụ tùng Hoàng Sơn",
+      p.code,
+      p.name,
+      Number(p.price) || 0,
+      Number(p.stockQty) || 0,
+      p.status || "Sẵn hàng",
+      p.compat || "",
+    ]);
+    const careRows = Store.getCareProducts().map((c) => [
+      "Đồ chăm sóc AUTO Đức Hiếu",
+      "-",
+      c.name,
+      Number(c.price) || 0,
+      Number(c.stockQty) || 0,
+      c.status || "Sẵn tại xưởng",
+      c.desc || "",
+    ]);
+    return {
+      name: "Tồn kho hiện tại",
+      title: "TỒN KHO HIỆN TẠI — HOÀNG SƠN & AUTO ĐỨC HIẾU",
+      subtitle: `Cập nhật lúc ${formatDateTime(new Date().toISOString())}`,
+      headers: ["Kho / Đơn vị", "Mã hàng", "Tên mặt hàng", "Giá bán (VNĐ)", "Tồn kho", "Trạng thái", "Ghi chú / Dòng xe"],
+      rows: [...partRows, ...careRows],
+      numericCols: [3, 4],
+      sumCols: [4],
+    };
+  }
+
+  document.getElementById("expAllXlsxBtn")?.addEventListener("click", () => {
+    window.HLDHExcel.downloadXlsx(`bao-cao-tong-hop-hldh-${getDateRangeFileSuffix()}.xlsx`, [
+      buildWashSheetSpec(),
+      buildTxSheetSpec(),
+      buildStockSheetSpec(),
+    ]);
+    showToast(`Đã xuất Excel Tổng hợp 3 Sheet (.xlsx) — ${getDateRangeLabel()}`);
   });
 
-  document.getElementById("expStockCsvBtn")?.addEventListener("click", () => {
-    const partRows = Store.getParts().map((p) => ["Phu tung Hoang Son", p.code, p.name, p.price, p.stockQty ?? 0, p.status, p.compat]);
-    const careRows = Store.getCareProducts().map((c) => ["Do cham soc Duc Hieu", "-", c.name, c.price, c.stockQty ?? 0, c.status, c.desc]);
-    downloadFile(
-      `ton-kho-hoang-long-duc-hieu-${new Date().toISOString().slice(0, 10)}.csv`,
-      toCSV(["Kho / Don vi", "Ma hang", "Ten mat hang", "Gia ban (VND)", "Ton kho", "Trang thai", "Ghi chu / Dong xe"], [...partRows, ...careRows]),
-      "text/csv;charset=utf-8;"
-    );
-    showToast("Đã xuất file Excel (.csv) Tồn kho hiện tại");
+  document.getElementById("expWashXlsxBtn")?.addEventListener("click", () => {
+    window.HLDHExcel.downloadXlsx(`bao-cao-rua-xe-${getDateRangeFileSuffix()}.xlsx`, [buildWashSheetSpec()]);
+    showToast(`Đã xuất Excel Xe đã rửa (.xlsx) — ${getDateRangeLabel()}`);
   });
+
+  document.getElementById("expTxXlsxBtn")?.addEventListener("click", () => {
+    window.HLDHExcel.downloadXlsx(`bao-cao-nhap-xuat-${getDateRangeFileSuffix()}.xlsx`, [buildTxSheetSpec()]);
+    showToast(`Đã xuất Excel Nhập / Xuất (.xlsx) — ${getDateRangeLabel()}`);
+  });
+
+  document.getElementById("expStockXlsxBtn")?.addEventListener("click", () => {
+    window.HLDHExcel.downloadXlsx(`ton-kho-hldh-${new Date().toISOString().slice(0, 10)}.xlsx`, [buildStockSheetSpec()]);
+    showToast("Đã xuất Excel Tồn kho hiện tại (.xlsx)");
+  });
+
+  document.getElementById("openGoogleSheetBtn")?.addEventListener("click", async () => {
+    const mode = document.getElementById("gsheetReportSelect")?.value || "wash";
+    const spec = mode === "tx" ? buildTxSheetSpec() : mode === "stock" ? buildStockSheetSpec() : buildWashSheetSpec();
+    const tsv = window.HLDHExcel.toTSV(spec.headers, spec.rows);
+    try {
+      await navigator.clipboard.writeText(tsv);
+    } catch {
+      // Fallback textarea copy
+      const ta = document.createElement("textarea");
+      ta.value = tsv;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    window.open("https://sheets.new", "_blank", "noopener");
+    showToast(`Đã sao chép "${spec.name}" (${spec.rows.length} dòng) — bấm Cmd+V / Ctrl+V vào ô A1 trên Google Trang tính!`);
+  });
+
+  async function pushToGoogleSheets(btn) {
+    const cfg = Store.getGoogleSheetConfig();
+    if (!cfg.webhookUrl || !/^https:\/\/script\.google\.com\//i.test(cfg.webhookUrl)) {
+      switchTab("cloud");
+      setTimeout(() => {
+        document.getElementById("gsheetSetupCard")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        document.getElementById("gsheetWebhookInput")?.focus();
+      }, 100);
+      showToast("Chưa gắn URL Google Apps Script — hãy làm theo hướng dẫn 1 lần ở mục này!");
+      return;
+    }
+
+    const washSpec = buildWashSheetSpec();
+    const txSpec = buildTxSheetSpec();
+    const stockSpec = buildStockSheetSpec();
+    const payload = {
+      exportedAt: formatDateTime(new Date().toISOString()),
+      dateRangeLabel: getDateRangeLabel(),
+      washRows: washSpec.rows,
+      txRows: txSpec.rows,
+      stockRows: stockSpec.rows,
+    };
+
+    await withBusy(btn, "Đang đẩy lên Sheets...", async () => {
+      try {
+        await fetch(cfg.webhookUrl, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload),
+        });
+        showToast(
+          `Đã gửi 3 bảng (${washSpec.rows.length} rửa xe, ${txSpec.rows.length} phiếu kho, ${stockSpec.rows.length} tồn kho) lên Google Trang tính!`
+        );
+      } catch (err) {
+        showToast(`Lỗi gửi sang Google Trang tính: ${err.message}`);
+      }
+    });
+  }
+
+  document.getElementById("pushGoogleSheetBtn")?.addEventListener("click", (e) => pushToGoogleSheets(e.currentTarget));
+  document.getElementById("testGsheetPushBtn")?.addEventListener("click", (e) => pushToGoogleSheets(e.currentTarget));
 
   document.getElementById("expJsonBackupBtn")?.addEventListener("click", () => {
     const json = JSON.stringify(Store.exportFullBackup(), null, 2);
@@ -983,8 +1277,13 @@
   function renderCloudPanel() {
     const cfg = Store.getCloudConfig();
     const sess = Store.getCloudSession();
+    const gsCfg = Store.getGoogleSheetConfig();
     document.getElementById("cloudUrlInput").value = cfg.url || "";
     document.getElementById("cloudKeyInput").value = cfg.anonKey || "";
+    const whEl = document.getElementById("gsheetWebhookInput");
+    const shEl = document.getElementById("gsheetUrlInput");
+    if (whEl) whEl.value = gsCfg.webhookUrl || "";
+    if (shEl) shEl.value = gsCfg.sheetUrl || "";
 
     const statusEl = document.getElementById("cloudAuthStatusText");
     const logoutBtn = document.getElementById("cloudLogoutBtn");
@@ -1091,6 +1390,36 @@
       showToast("Đã copy toàn bộ nội dung supabase-setup.sql");
     } catch {
       showToast("Không tải được supabase-setup.sql. Hãy kiểm tra tệp này trong kho triển khai.");
+    }
+  });
+
+  document.getElementById("gsheetConfigForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const webhookUrl = document.getElementById("gsheetWebhookInput").value.trim();
+    const sheetUrl = document.getElementById("gsheetUrlInput").value.trim();
+    if (webhookUrl && !/^https:\/\/script\.google\.com\//i.test(webhookUrl)) {
+      showToast("URL Web App phải bắt đầu bằng https://script.google.com/...");
+      return;
+    }
+    if (sheetUrl && !/^https:\/\/docs\.google\.com\/spreadsheets\//i.test(sheetUrl)) {
+      showToast("Link Google Trang tính phải bắt đầu bằng https://docs.google.com/spreadsheets/...");
+      return;
+    }
+    Store.saveGoogleSheetConfig(webhookUrl, sheetUrl);
+    renderDashboard();
+    showToast(webhookUrl ? "Đã lưu liên kết Google Trang tính!" : "Đã xóa cấu hình Google Trang tính");
+  });
+
+  document.getElementById("copyGasBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await fetch("./google-sheets-sync.gs");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const code = await res.text();
+      if (!code.includes("function doPost")) throw new Error("Invalid Apps Script file");
+      await navigator.clipboard.writeText(code);
+      showToast("Đã copy mã Google Apps Script — dán vào Tiện ích mở rộng -> Apps Script!");
+    } catch {
+      showToast("Không tải được tệp google-sheets-sync.gs.");
     }
   });
 

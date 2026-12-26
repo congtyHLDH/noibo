@@ -524,6 +524,132 @@ input:focus, select:focus, textarea:focus {
 .cloud-steps { margin: 0 0 14px; padding-left: 18px; font-size: 0.84rem; color: var(--muted); display: flex; flex-direction: column; gap: 5px; }
 .inline-pin-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .sql-box-wrap { margin-top: 16px; }
+
+/* ================= CLOUD REMINDER, DATE FILTER & GOOGLE SHEETS ================= */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cloud-warn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--gold);
+  background: var(--gold-soft);
+  color: var(--text);
+  font-size: 0.84rem;
+}
+.cloud-warn-banner[hidden] { display: none; }
+.cloud-warn-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 220px;
+}
+.cloud-warn-copy svg { color: var(--gold-text); flex-shrink: 0; }
+.btn-xs { height: 32px; padding: 0 12px; font-size: 0.78rem; }
+
+.date-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.date-preset-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.date-preset-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.date-preset-btn:hover { border-color: var(--gold); color: var(--gold-text); }
+.date-preset-btn.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--gold);
+}
+
+.date-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.date-inputs input[type="date"] {
+  width: auto;
+  padding: 6px 9px;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.date-sep { color: var(--muted); font-weight: 700; }
+.date-range-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--gold-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.gsheet-bar {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gsheet-bar-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.88rem;
+}
+.gsheet-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gsheet-controls select {
+  width: auto;
+  min-width: 210px;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 0.82rem;
+}
 .sql-preview {
   margin: 0;
   padding: 10px;

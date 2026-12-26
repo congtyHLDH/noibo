@@ -97,3 +97,46 @@ create policy "tx_admin_select" on public.hldh_transactions for select to authen
 create policy "tx_admin_insert" on public.hldh_transactions for insert to authenticated with check ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' );
 create policy "tx_admin_update" on public.hldh_transactions for update to authenticated using ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' ) with check ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' );
 create policy "tx_admin_delete" on public.hldh_transactions for delete to authenticated using ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' );
+
+-- ============================================================================
+-- SUPABASE STORAGE BUCKET: ẢNH PHỤ TÙNG HOÀNG SƠN (tối đa 2MB, ảnh WebP/JPG/PNG)
+-- ============================================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('part-images', 'part-images', true, 2097152, array['image/webp', 'image/jpeg', 'image/png'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "part_images_public_select" on storage.objects;
+create policy "part_images_public_select" on storage.objects
+  for select to anon, authenticated
+  using (bucket_id = 'part-images');
+
+drop policy if exists "part_images_admin_insert" on storage.objects;
+create policy "part_images_admin_insert" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'part-images'
+    and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
+  );
+
+drop policy if exists "part_images_admin_update" on storage.objects;
+create policy "part_images_admin_update" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'part-images'
+    and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
+  )
+  with check (
+    bucket_id = 'part-images'
+    and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
+  );
+
+drop policy if exists "part_images_admin_delete" on storage.objects;
+create policy "part_images_admin_delete" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'part-images'
+    and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
+  );

@@ -1,0 +1,19 @@
+{
+  "name": "Quản Lý Nội Bộ — Hoàng Long Đức Hiếu",
+  "short_name": "QL Nội Bộ HLDH",
+  "description": "Cổng quản lý xe đã rửa, bảng giá dịch vụ, up hàng phụ tùng Hoàng Sơn, nhập/xuất kho & báo cáo Excel/Google Sheets.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#061120",
+  "theme_color": "#0a192f",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./assets/logos/hldh-main.png",
+      "sizes": "256x156",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
