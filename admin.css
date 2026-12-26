@@ -13,9 +13,9 @@
   --muted: #5a6578;
   --border: #dde3ee;
   --border-strong: #c5cedf;
-  --accent: #d91e2a;
-  --accent-hover: #b81520;
-  --accent-soft: rgba(217, 30, 42, 0.08);
+  --accent: #c81924;
+  --accent-hover: #a4121b;
+  --accent-soft: rgba(200, 25, 36, 0.08);
   --import: #15803d;
   --import-soft: rgba(21, 128, 61, 0.1);
   --danger: #dc2626;
@@ -50,7 +50,7 @@ body {
 }
 
 h1, h2, h3, h4 {
-  font-family: "Montserrat", "Be Vietnam Pro", sans-serif;
+  font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, sans-serif;
   margin: 0;
   line-height: 1.25;
 }
@@ -102,13 +102,13 @@ button, input, select, textarea { font-family: inherit; }
 
 .adm-eyebrow {
   display: block;
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   color: var(--accent);
 }
 
-.adm-title { font-family: "Montserrat", sans-serif; font-size: 0.94rem; font-weight: 800; }
+.adm-title { font-family: "Be Vietnam Pro", sans-serif; font-size: 0.96rem; font-weight: 800; }
 
 .adm-header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
@@ -146,13 +146,13 @@ button, input, select, textarea { font-family: inherit; }
   white-space: nowrap;
 }
 
-.adm-btn-icon { background: var(--surface-alt); border-color: var(--border); color: var(--text); }
-.adm-btn-primary { background: var(--accent); color: #ffffff; }
-.adm-btn-primary:hover { background: var(--accent-hover); }
-.adm-btn-import { background: var(--import); color: #ffffff; }
-.adm-btn-outline { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
+.adm-btn-icon { background-color: var(--surface-alt); border-color: var(--border); color: var(--text); }
+.adm-btn-primary { background-color: var(--accent); color: #ffffff; }
+.adm-btn-primary:hover { background-color: var(--accent-hover); }
+.adm-btn-import { background-color: var(--import); color: #ffffff; }
+.adm-btn-outline { background-color: var(--surface); border-color: var(--border-strong); color: var(--text); }
 .adm-btn-outline:hover { border-color: var(--accent); color: var(--accent); }
-.adm-btn-danger-ghost { background: transparent; border-color: var(--border); color: var(--danger); }
+.adm-btn-danger-ghost { background-color: transparent; border-color: var(--border); color: var(--danger); }
 
 .adm-btn:disabled,
 .adm-btn-icon:disabled,
@@ -252,8 +252,8 @@ input:focus, select:focus, textarea:focus {
   padding: 18px;
 }
 
-.border-import { border-top: 3px solid var(--import); }
-.border-export { border-top: 3px solid var(--accent); }
+.border-import { border-color: var(--import); }
+.border-export { border-color: var(--accent); }
 
 .adm-card h2, .adm-card h3, .adm-card h4 { font-size: 1.02rem; margin-bottom: 4px; }
 .muted { margin: 0 0 12px; font-size: 0.83rem; color: var(--muted); }
@@ -278,7 +278,6 @@ input:focus, select:focus, textarea:focus {
 .kpi-box {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--accent);
   border-radius: var(--radius);
   padding: 14px 16px;
   display: flex;
@@ -286,8 +285,8 @@ input:focus, select:focus, textarea:focus {
   gap: 3px;
 }
 
-.kpi-lbl { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
-.kpi-val { font-family: "Montserrat", sans-serif; font-size: 1.6rem; font-weight: 900; color: var(--accent); }
+.kpi-lbl { font-size: 0.75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.kpi-val { font-family: "Be Vietnam Pro", sans-serif; font-size: 1.6rem; font-weight: 900; color: var(--accent); }
 .kpi-sub { font-size: 0.78rem; color: var(--muted); }
 
 .export-grid { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -310,18 +309,17 @@ input:focus, select:focus, textarea:focus {
   padding: 12px 6px;
   border-radius: 8px;
   border: 1.5px solid var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
+  background-color: var(--accent-soft);
+  color: var(--accent);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
 }
-.car-log-btn strong { font-size: 0.84rem; color: var(--accent); }
-.car-log-btn span { font-size: 0.73rem; color: var(--muted); }
-.car-log-btn:hover { background: var(--accent); }
-.car-log-btn:hover strong, .car-log-btn:hover span { color: #ffffff; }
+.car-log-btn strong { font-size: 0.84rem; color: inherit; }
+.car-log-btn span { font-size: 0.75rem; color: inherit; opacity: 0.88; }
+.car-log-btn:hover { background-color: var(--accent); color: #ffffff; }
 
 .breakdown-list { display: flex; flex-direction: column; gap: 8px; }
 .breakdown-row {
