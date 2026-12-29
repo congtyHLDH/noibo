@@ -1,15 +1,12 @@
 /**
  * ============================================================================
  * GOOGLE APPS SCRIPT — ĐỒNG BỘ BÁO CÁO TỪ WEB NỘI BỘ HOÀNG LONG ĐỨC HIẾU
- * Hướng dẫn gắn vào Google Trang tính (chỉ làm 1 lần):
- * 1. Mở Google Trang tính của công ty -> Tiện ích mở rộng (Extensions) -> Apps Script
- * 2. Dán toàn bộ đoạn mã này -> bấm Lưu (Ctrl/Cmd + S)
- * 3. Bấm Triển khai (Deploy) -> Tùy chọn triển khai mới (New deployment)
- *    - Loại: Ứng dụng web (Web app)
- *    - Thực thi với tư cách: Tôi (Me)
- *    - Ai có quyền truy cập: Bất kỳ ai (Anyone)
- * 4. Copy URL Web App (dạng https://script.google.com/macros/s/.../exec)
- *    dán vào mục "Liên kết Google Trang tính" trong Web Nội Bộ.
+ * Tự tạo & cập nhật đầy đủ các sheet tách riêng theo từng công ty con:
+ * 1. ĐH - Xe rửa & DV       (AUTO Đức Hiếu)
+ * 2. ĐH - Nhập Xuất Đồ CS   (AUTO Đức Hiếu)
+ * 3. HS - Nhập Xuất PT      (Phụ tùng Hoàng Sơn)
+ * 4. HL - Nhập Xuất & Công  (Bơm kim Hoàng Long)
+ * 5. Tồn kho 3 xưởng        (Tổng Công Ty)
  * ============================================================================
  */
 
@@ -22,44 +19,55 @@ function doPost(e) {
 
     writeFormattedSheet_(
       ss,
-      "Xe đã rửa",
-      "BÁO CÁO XE ĐÃ RỬA & DỊCH VỤ — CÔNG TY CP HOÀNG LONG ĐỨC HIẾU",
+      "ĐH - Xe rửa & DV",
+      "AUTO ĐỨC HIẾU — BÁO CÁO XE ĐÃ RỬA & DỊCH VỤ (751 QL18, HÀ TU)",
       "Kỳ báo cáo: " + rangeLabel + " · Đồng bộ lúc: " + exportedAt,
-      ["Thời gian", "Đơn vị", "Dịch vụ", "Cỡ xe", "Số tiền (VNĐ)", "Biển số / Ghi chú"],
-      payload.washRows || [],
-      [5],
-      [5]
+      ["Thời gian", "Dịch vụ", "Cỡ xe", "Số tiền (VNĐ)", "Biển số / Ghi chú"],
+      payload.dhWashRows || [],
+      [4],
+      [4]
     );
 
     writeFormattedSheet_(
       ss,
-      "Nhập - Xuất kho",
-      "BÁO CÁO NHẬP / XUẤT KHO — CÔNG TY CP HOÀNG LONG ĐỨC HIẾU",
+      "ĐH - Nhập Xuất Đồ CS",
+      "AUTO ĐỨC HIẾU — NHẬP / XUẤT ĐỒ CHĂM SÓC XE",
       "Kỳ báo cáo: " + rangeLabel + " · Đồng bộ lúc: " + exportedAt,
-      ["Thời gian", "Loại phiếu", "Đơn vị", "Mã hàng", "Tên hàng", "Số lượng", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)", "Ghi chú"],
-      payload.txRows || [],
-      [6, 7, 8],
-      [6, 8]
+      ["Thời gian", "Loại phiếu", "Tên sản phẩm", "Số lượng", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)", "Ghi chú"],
+      payload.dhCareTxRows || [],
+      [4, 5, 6],
+      [4, 6]
     );
 
     writeFormattedSheet_(
       ss,
-      "Kho Bơm kim HL",
-      "KHO LINH KIỆN & PHỤ TÙNG BƠM KIM CAO ÁP HOÀNG LONG",
-      "Cập nhật lúc: " + exportedAt,
-      ["Mã hàng", "Tên linh kiện", "Nhóm", "Đơn giá (VNĐ)", "Tồn kho", "Trạng thái", "Dòng xe tương thích"],
-      payload.hlStockRows || [],
-      [4, 5],
-      [5]
+      "HS - Nhập Xuất PT",
+      "PHỤ TÙNG Ô TÔ HOÀNG SƠN — NHẬP / XUẤT KHO PHỤ TÙNG (83 QL18)",
+      "Kỳ báo cáo: " + rangeLabel + " · Đồng bộ lúc: " + exportedAt,
+      ["Thời gian", "Loại phiếu", "Mã hàng", "Tên phụ tùng", "Số lượng", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)", "Ghi chú"],
+      payload.hsTxRows || [],
+      [5, 6, 7],
+      [5, 7]
     );
 
     writeFormattedSheet_(
       ss,
-      "Tồn kho hiện tại",
-      "TỒN KHO HIỆN TẠI — HOÀNG SƠN & AUTO ĐỨC HIẾU",
+      "HL - Nhập Xuất & Công",
+      "BƠM KIM CAO ÁP HOÀNG LONG — NHẬP / XUẤT & CÔNG SỬA CHỮA (485 VŨ VĂN HIẾU)",
+      "Kỳ báo cáo: " + rangeLabel + " · Đồng bộ lúc: " + exportedAt,
+      ["Thời gian", "Loại phiếu", "Mã hàng", "Tên linh kiện / Hạng mục", "SL / Xe", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)", "Ghi chú"],
+      payload.hlTxRows || [],
+      [6, 7],
+      [7]
+    );
+
+    writeFormattedSheet_(
+      ss,
+      "Tồn kho 3 xưởng",
+      "TỔNG CÔNG TY CP HOÀNG LONG ĐỨC HIẾU — TỒN KHO CẢ 3 XƯỞNG",
       "Cập nhật lúc: " + exportedAt,
-      ["Kho / Đơn vị", "Mã hàng", "Tên mặt hàng", "Giá bán (VNĐ)", "Tồn kho", "Trạng thái", "Ghi chú / Dòng xe"],
-      payload.stockRows || [],
+      ["Kho / Công ty con", "Mã hàng", "Tên mặt hàng", "Đơn giá (VNĐ)", "Tồn kho", "Trạng thái", "Ghi chú / Dòng xe"],
+      payload.allStockRows || [],
       [4, 5],
       [5]
     );

@@ -664,6 +664,85 @@ input:focus, select:focus, textarea:focus {
   border: 1px solid var(--gold);
 }
 
+/* ================= GROUPED SUBSIDIARY BANNER & SUB-TABS ================= */
+.export-group-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--gold-text);
+  margin: 0 0 8px;
+}
+.mt-14 { margin-top: 14px; }
+
+.division-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--gold);
+}
+.division-banner h2 {
+  margin: 0 0 3px;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.division-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sub-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.sub-tab {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.81rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+.sub-tab:hover {
+  border-color: var(--gold);
+  color: var(--gold-text);
+}
+.sub-tab.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--gold);
+}
+
+.sub-panel { display: none; }
+.sub-panel.active { display: block; }
+
+.invoice-unit-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 760px) {
+  .sub-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .sub-tabs::-webkit-scrollbar { display: none; }
+}
+
 .invoice-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
@@ -930,6 +1009,7 @@ input:focus, select:focus, textarea:focus {
   .adm-header,
   .cloud-warn-banner,
   .adm-tabs,
+  .invoice-unit-bar,
   .invoice-builder-col,
   .invoice-preview-col .card-head,
   .inv-action-bar,
