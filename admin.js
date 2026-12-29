@@ -17,11 +17,14 @@
   let datePreset = "all";
   let dateFrom = "";
   let dateTo = "";
+  let hsHlMode = "catalog";
+  let hsHlSearch = "";
 
   const DIVISION_LABELS = {
     "duc-hieu": "AUTO Đức Hiếu",
     "hoang-son": "Phụ tùng Hoàng Sơn",
     "hoang-long": "Bơm kim Hoàng Long",
+    "hoang-son-to-hoang-long": "Hoàng Sơn → Bơm kim HL",
   };
 
   function toLocalYMD(d) {
@@ -281,13 +284,15 @@
 
     const washTxs = txs.filter((t) => t.txType === "wash");
     const expTxs = txs.filter((t) => t.txType === "export");
-    const impTxs = txs.filter((t) => t.txType === "import");
+    const hsHlTxs = txs.filter((t) => t.division === "hoang-son-to-hoang-long");
+    const impTxs = txs.filter((t) => t.txType === "import" && t.division !== "hoang-son-to-hoang-long");
 
     const washRev = washTxs.reduce((s, t) => s + (t.totalAmount || 0), 0);
     const expRev = expTxs.reduce((s, t) => s + (t.totalAmount || 0), 0);
     const expQty = expTxs.reduce((s, t) => s + (t.quantity || 0), 0);
     const impCost = impTxs.reduce((s, t) => s + (t.totalAmount || 0), 0);
     const impQty = impTxs.reduce((s, t) => s + (t.quantity || 0), 0);
+    const hsHlQty = hsHlTxs.reduce((s, t) => s + (t.quantity || 0), 0);
 
     const totalStock = parts.reduce((s, p) => s + (Number(p.stockQty) || 0), 0) + care.reduce((s, c) => s + (Number(c.stockQty) || 0), 0);
     const lowCount = parts.filter((p) => (Number(p.stockQty) || 0) <= 2).length + care.filter((c) => (Number(c.stockQty) || 0) <= 3).length;
@@ -297,16 +302,24 @@
     document.getElementById("kpiExportCount").textContent = expQty;
     document.getElementById("kpiExportRev").textContent = `Doanh thu xuất: ${formatVND(expRev)}`;
     document.getElementById("kpiImportCount").textContent = impQty;
-    document.getElementById("kpiImportCost").textContent = `Chi nhập hàng: ${formatVND(impCost)}`;
+    document.getElementById("kpiImportCost").textContent = hsHlQty > 0
+      ? `Chi nhập: ${formatVND(impCost)} · HS→HL: ${hsHlQty}`
+      : `Chi nhập hàng: ${formatVND(impCost)}`;
     document.getElementById("kpiTotalStock").textContent = totalStock;
     document.getElementById("kpiLowStockNote").textContent = `${parts.length} phụ tùng · ${care.length} đồ chăm sóc (${lowCount} sắp hết)`;
 
-    const filteredTxs = txs.filter((t) => txTypeFilter === "all" || t.txType === txTypeFilter);
+    const filteredTxs = txs.filter((t) => {
+      if (txTypeFilter === "all") return true;
+      if (txTypeFilter === "hs-to-hl") return t.division === "hoang-son-to-hoang-long";
+      if (txTypeFilter === "import") return t.txType === "import" && t.division !== "hoang-son-to-hoang-long";
+      return t.txType === txTypeFilter;
+    });
     const tbody = document.getElementById("recentTxBody");
     const typeBadges = {
       wash: `<span class="badge badge-wash">Rửa / DV</span>`,
       import: `<span class="badge badge-import">Nhập kho</span>`,
       export: `<span class="badge badge-export">Xuất / Bán</span>`,
+      "hs-to-hl": `<span class="badge badge-hshl">HS → Bơm kim HL</span>`,
     };
 
     tbody.innerHTML = filteredTxs.length
@@ -316,9 +329,9 @@
             (t) => `
           <tr>
             <td>${formatDateTime(t.createdAt)}</td>
-            <td>${typeBadges[t.txType] || escapeHTML(t.txType)}</td>
+            <td>${t.division === "hoang-son-to-hoang-long" ? typeBadges["hs-to-hl"] : typeBadges[t.txType] || escapeHTML(t.txType)}</td>
             <td><strong>${escapeHTML(t.itemName)}</strong>${t.itemCode ? ` <span class="sku-pill">${escapeHTML(t.itemCode)}</span>` : ""}</td>
-            <td>${t.txType === "wash" ? escapeHTML(t.carType || "-") : `x${t.quantity}`}</td>
+            <td>${t.txType === "wash" ? escapeHTML(t.carType || "-") : `x${t.quantity}${t.carType ? ` · ${escapeHTML(t.carType)}` : ""}`}</td>
             <td><strong>${formatVND(t.totalAmount)}</strong></td>
             <td>${escapeHTML(t.note || "-")}</td>
             <td><button type="button" class="mini-btn del" data-del-tx="${escapeHTML(t.id)}">Xóa</button></td>
@@ -1054,6 +1067,187 @@
     notifySyncOutcome("Đã xóa sản phẩm", res);
   });
 
+  // ================= HOÀNG SƠN -> BƠM KIM HOÀNG LONG =================
+  function updateHsHlComputedTotal() {
+    const qty = Math.max(1, parseInt(document.getElementById("hsHlQty")?.value, 10) || 1);
+    const price = Math.max(0, parseInt(document.getElementById("hsHlUnitPrice")?.value, 10) || 0);
+    const out = document.getElementById("hsHlComputedTotal");
+    if (out) out.textContent = formatVND(qty * price);
+  }
+
+  function applyHsHlMode(mode) {
+    hsHlMode = mode === "manual" ? "manual" : "catalog";
+    const catBox = document.getElementById("hsHlCatalogFields");
+    const manBox = document.getElementById("hsHlManualFields");
+    if (catBox) catBox.hidden = hsHlMode !== "catalog";
+    if (manBox) manBox.hidden = hsHlMode !== "manual";
+    document.querySelectorAll("#hsHlModeToggle [data-hshl-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.hshlMode === hsHlMode);
+    });
+    if (hsHlMode === "catalog") {
+      const sel = document.getElementById("hsHlPartSelect");
+      const opt = sel?.selectedOptions?.[0];
+      if (opt && document.getElementById("hsHlUnitPrice")) {
+        document.getElementById("hsHlUnitPrice").value = opt.dataset.price || 0;
+      }
+    }
+    updateHsHlComputedTotal();
+  }
+
+  function renderHsToHlPanel() {
+    const parts = Store.getParts();
+    const sel = document.getElementById("hsHlPartSelect");
+    if (sel) {
+      const prev = sel.value;
+      sel.innerHTML = parts.length
+        ? parts
+            .map(
+              (p) =>
+                `<option value="${escapeHTML(p.id)}" data-price="${Number(p.price) || 0}" data-code="${escapeHTML(p.code)}" data-stock="${Number(p.stockQty) || 0}">[${escapeHTML(p.code)}] ${escapeHTML(p.name)} (Tồn HS: ${p.stockQty ?? 0})</option>`
+            )
+            .join("")
+        : `<option value="">(Kho Hoàng Sơn chưa có mã hàng — chuyển sang Nhập tay mã hàng mới)</option>`;
+      if (prev && parts.some((p) => p.id === prev)) sel.value = prev;
+      if (hsHlMode === "catalog") {
+        const opt = sel.selectedOptions?.[0];
+        if (opt && document.getElementById("hsHlUnitPrice")) {
+          document.getElementById("hsHlUnitPrice").value = opt.dataset.price || 0;
+        }
+      }
+    }
+    updateHsHlComputedTotal();
+
+    const allHsHl = getDateFilteredTransactions().filter((t) => t.division === "hoang-son-to-hoang-long");
+    const totalQty = allHsHl.reduce((s, t) => s + (Number(t.quantity) || 0), 0);
+    const totalAmt = allHsHl.reduce((s, t) => s + (Number(t.totalAmount) || 0), 0);
+
+    const kCount = document.getElementById("kpiHsHlCount");
+    const kRange = document.getElementById("kpiHsHlRangeNote");
+    const kQty = document.getElementById("kpiHsHlQty");
+    const kTotal = document.getElementById("kpiHsHlTotal");
+    if (kCount) kCount.textContent = allHsHl.length;
+    if (kRange) kRange.textContent = getDateRangeLabel();
+    if (kQty) kQty.textContent = totalQty;
+    if (kTotal) kTotal.textContent = formatVND(totalAmt);
+
+    const q = hsHlSearch.trim().toLowerCase();
+    const list = allHsHl.filter((t) => {
+      if (!q) return true;
+      return (
+        String(t.itemName || "").toLowerCase().includes(q) ||
+        String(t.itemCode || "").toLowerCase().includes(q) ||
+        String(t.carType || "").toLowerCase().includes(q) ||
+        String(t.note || "").toLowerCase().includes(q)
+      );
+    });
+
+    const tbody = document.getElementById("hsToHlHistoryBody");
+    if (tbody) {
+      tbody.innerHTML = list.length
+        ? list
+            .map(
+              (t) => `
+          <tr>
+            <td>${formatDateTime(t.createdAt)}</td>
+            <td>${t.itemCode ? `<span class="sku-pill">${escapeHTML(t.itemCode)}</span>` : "—"}</td>
+            <td><strong>${escapeHTML(t.itemName)}</strong>${t.itemId ? `<div class="muted small-txt">Từ kho Hoàng Sơn (đã trừ tồn)</div>` : `<div class="muted small-txt">Hàng bơm kim nhập tay</div>`}</td>
+            <td><strong>x${t.quantity}</strong></td>
+            <td>${formatVND(t.unitPrice)}</td>
+            <td><strong>${formatVND(t.totalAmount)}</strong></td>
+            <td>${t.carType ? `<strong>${escapeHTML(t.carType)}</strong>` : ""}${t.carType && t.note ? " · " : ""}${escapeHTML(t.note || (t.carType ? "" : "—"))}</td>
+            <td><button type="button" class="mini-btn del" data-del-tx="${escapeHTML(t.id)}">Xóa</button></td>
+          </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="8" class="muted">Chưa có phiếu nhập hàng nào từ Hoàng Sơn cho Bơm kim Hoàng Long trong kỳ này.</td></tr>`;
+    }
+  }
+
+  document.getElementById("hsHlModeToggle")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-hshl-mode]");
+    if (btn) applyHsHlMode(btn.dataset.hshlMode);
+  });
+
+  document.getElementById("hsHlPartSelect")?.addEventListener("change", (e) => {
+    const opt = e.target.selectedOptions?.[0];
+    if (opt && document.getElementById("hsHlUnitPrice")) {
+      document.getElementById("hsHlUnitPrice").value = opt.dataset.price || 0;
+      updateHsHlComputedTotal();
+    }
+  });
+
+  ["hsHlQty", "hsHlUnitPrice"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", updateHsHlComputedTotal);
+  });
+
+  document.getElementById("hsHlSearchInput")?.addEventListener("input", (e) => {
+    hsHlSearch = e.target.value;
+    renderHsToHlPanel();
+  });
+
+  document.getElementById("hsToHlForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const submitBtn = document.getElementById("submitHsToHlBtn");
+    const quantity = Math.max(1, parseInt(document.getElementById("hsHlQty").value, 10) || 1);
+    const unitPrice = Math.max(0, parseInt(document.getElementById("hsHlUnitPrice").value, 10) || 0);
+    const vehicle = document.getElementById("hsHlVehicle").value.trim();
+    const note = document.getElementById("hsHlNote").value.trim();
+
+    let itemId = "";
+    let itemCode = "";
+    let itemName = "";
+
+    if (hsHlMode === "catalog") {
+      const partId = document.getElementById("hsHlPartSelect").value;
+      const part = Store.getParts().find((p) => p.id === partId);
+      if (!part) {
+        showToast("Hãy chọn 1 phụ tùng từ kho Hoàng Sơn hoặc chuyển sang Nhập tay mã hàng mới");
+        return;
+      }
+      const deductStock = Boolean(document.getElementById("hsHlDeductStock")?.checked);
+      if (deductStock && quantity > (Number(part.stockQty) || 0)) {
+        const ok = confirm(
+          `Kho Hoàng Sơn hiện chỉ còn tồn ${part.stockQty ?? 0} cho "${part.name}". Bạn đang cấp ${quantity} sang Bơm kim Hoàng Long — vẫn xác nhận và đưa tồn kho Hoàng Sơn về 0?`
+        );
+        if (!ok) return;
+      }
+      itemId = deductStock ? part.id : "";
+      itemCode = part.code || "";
+      itemName = part.name;
+    } else {
+      itemName = document.getElementById("hsHlCustomName").value.trim();
+      itemCode = document.getElementById("hsHlCustomCode").value.trim().toUpperCase();
+      if (!itemName) {
+        showToast("Vui lòng nhập tên phụ tùng / linh kiện bơm kim");
+        document.getElementById("hsHlCustomName")?.focus();
+        return;
+      }
+    }
+
+    await withBusy(submitBtn, "Đang ghi phiếu...", async () => {
+      const res = await Store.recordTransaction({
+        txType: "import",
+        division: "hoang-son-to-hoang-long",
+        itemId,
+        itemCode,
+        itemName,
+        carType: vehicle,
+        quantity,
+        unitPrice,
+        note: note || "Hoàng Sơn cấp cho Bơm kim Hoàng Long",
+      });
+      document.getElementById("hsHlQty").value = 1;
+      document.getElementById("hsHlVehicle").value = "";
+      document.getElementById("hsHlNote").value = "";
+      if (hsHlMode === "manual") {
+        document.getElementById("hsHlCustomName").value = "";
+        document.getElementById("hsHlCustomCode").value = "";
+      }
+      renderAll();
+      notifySyncOutcome(`Đã ghi nhận phiếu HS → Bơm kim HL: x${quantity} ${itemName}`, res);
+    });
+  });
+
   // Shared Transaction Delete (with confirmation & automatic stock revert for import/export)
   document.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-del-tx]");
@@ -1062,10 +1256,15 @@
     const tx = Store.getTransactions().find((t) => t.id === txId);
     if (!tx) return;
 
+    const isHsToHl = tx.division === "hoang-son-to-hoang-long";
     const isStockTx = (tx.txType === "import" || tx.txType === "export") && tx.itemId;
-    const promptMsg = isStockTx
-      ? `Xóa phiếu ${tx.txType === "import" ? "nhập" : "xuất"} "${tx.itemName}" (SL: ${tx.quantity}) và tự động hoàn lại tồn kho?`
-      : `Xóa dòng giao dịch "${tx.itemName}" khỏi lịch sử?`;
+    const promptMsg = isHsToHl
+      ? isStockTx
+        ? `Xóa phiếu Hoàng Sơn → Bơm kim Hoàng Long "${tx.itemName}" (SL: ${tx.quantity}) và tự động hoàn lại tồn kho Hoàng Sơn?`
+        : `Xóa phiếu Hoàng Sơn → Bơm kim Hoàng Long "${tx.itemName}" (SL: ${tx.quantity})?`
+      : isStockTx
+        ? `Xóa phiếu ${tx.txType === "import" ? "nhập" : "xuất"} "${tx.itemName}" (SL: ${tx.quantity}) và tự động hoàn lại tồn kho?`
+        : `Xóa dòng giao dịch "${tx.itemName}" khỏi lịch sử?`;
     if (!confirm(promptMsg)) return;
 
     await withBusy(btn, null, async () => {
@@ -1114,7 +1313,7 @@
   function buildTxSheetSpec() {
     const rangeLabel = getDateRangeLabel();
     const rows = getDateFilteredTransactions()
-      .filter((t) => t.txType === "import" || t.txType === "export")
+      .filter((t) => (t.txType === "import" || t.txType === "export") && t.division !== "hoang-son-to-hoang-long")
       .map((t) => [
         formatDateTime(t.createdAt),
         t.txType === "import" ? "Nhập kho" : "Xuất / Bán",
@@ -1134,6 +1333,31 @@
       rows,
       numericCols: [5, 6, 7],
       sumCols: [5, 7],
+    };
+  }
+
+  function buildHsToHlSheetSpec() {
+    const rangeLabel = getDateRangeLabel();
+    const rows = getDateFilteredTransactions()
+      .filter((t) => t.division === "hoang-son-to-hoang-long")
+      .map((t) => [
+        formatDateTime(t.createdAt),
+        t.itemCode || "-",
+        t.itemName,
+        Number(t.quantity) || 0,
+        Number(t.unitPrice) || 0,
+        Number(t.totalAmount) || 0,
+        t.carType || "-",
+        t.note || "",
+      ]);
+    return {
+      name: "Hoàng Sơn - Hoàng Long",
+      title: "PHIẾU NHẬP HÀNG HOÀNG SƠN CHO BƠM KIM HOÀNG LONG",
+      subtitle: `Kỳ báo cáo: ${rangeLabel} · Xuất lúc ${formatDateTime(new Date().toISOString())}`,
+      headers: ["Thời gian", "Mã hàng", "Tên phụ tùng / Linh kiện", "Số lượng", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)", "Dòng xe / Biển số", "Ghi chú giao nhận"],
+      rows,
+      numericCols: [3, 4, 5],
+      sumCols: [3, 5],
     };
   }
 
@@ -1171,9 +1395,10 @@
     window.HLDHExcel.downloadXlsx(`bao-cao-tong-hop-hldh-${getDateRangeFileSuffix()}.xlsx`, [
       buildWashSheetSpec(),
       buildTxSheetSpec(),
+      buildHsToHlSheetSpec(),
       buildStockSheetSpec(),
     ]);
-    showToast(`Đã xuất Excel Tổng hợp 3 Sheet (.xlsx) — ${getDateRangeLabel()}`);
+    showToast(`Đã xuất Excel Tổng hợp 4 Sheet (.xlsx) — ${getDateRangeLabel()}`);
   });
 
   document.getElementById("expWashXlsxBtn")?.addEventListener("click", () => {
@@ -1186,19 +1411,24 @@
     showToast(`Đã xuất Excel Nhập / Xuất (.xlsx) — ${getDateRangeLabel()}`);
   });
 
+  function exportHsToHlXlsx() {
+    window.HLDHExcel.downloadXlsx(`hoang-son-nhap-hoang-long-${getDateRangeFileSuffix()}.xlsx`, [buildHsToHlSheetSpec()]);
+    showToast(`Đã xuất Excel Hoàng Sơn → Bơm kim Hoàng Long (.xlsx) — ${getDateRangeLabel()}`);
+  }
+
+  document.getElementById("expHsToHlXlsxBtn")?.addEventListener("click", exportHsToHlXlsx);
+  document.getElementById("expHsHlLocalBtn")?.addEventListener("click", exportHsToHlXlsx);
+
   document.getElementById("expStockXlsxBtn")?.addEventListener("click", () => {
     window.HLDHExcel.downloadXlsx(`ton-kho-hldh-${new Date().toISOString().slice(0, 10)}.xlsx`, [buildStockSheetSpec()]);
     showToast("Đã xuất Excel Tồn kho hiện tại (.xlsx)");
   });
 
-  document.getElementById("openGoogleSheetBtn")?.addEventListener("click", async () => {
-    const mode = document.getElementById("gsheetReportSelect")?.value || "wash";
-    const spec = mode === "tx" ? buildTxSheetSpec() : mode === "stock" ? buildStockSheetSpec() : buildWashSheetSpec();
+  async function copySpecAndOpenGoogleSheets(spec) {
     const tsv = window.HLDHExcel.toTSV(spec.headers, spec.rows);
     try {
       await navigator.clipboard.writeText(tsv);
     } catch {
-      // Fallback textarea copy
       const ta = document.createElement("textarea");
       ta.value = tsv;
       document.body.appendChild(ta);
@@ -1208,6 +1438,23 @@
     }
     window.open("https://sheets.new", "_blank", "noopener");
     showToast(`Đã sao chép "${spec.name}" (${spec.rows.length} dòng) — bấm Cmd+V / Ctrl+V vào ô A1 trên Google Trang tính!`);
+  }
+
+  document.getElementById("openGoogleSheetBtn")?.addEventListener("click", async () => {
+    const mode = document.getElementById("gsheetReportSelect")?.value || "wash";
+    const spec =
+      mode === "tx"
+        ? buildTxSheetSpec()
+        : mode === "hs-to-hl"
+          ? buildHsToHlSheetSpec()
+          : mode === "stock"
+            ? buildStockSheetSpec()
+            : buildWashSheetSpec();
+    await copySpecAndOpenGoogleSheets(spec);
+  });
+
+  document.getElementById("gsheetHsHlBtn")?.addEventListener("click", async () => {
+    await copySpecAndOpenGoogleSheets(buildHsToHlSheetSpec());
   });
 
   async function pushToGoogleSheets(btn) {
@@ -1224,12 +1471,14 @@
 
     const washSpec = buildWashSheetSpec();
     const txSpec = buildTxSheetSpec();
+    const hsToHlSpec = buildHsToHlSheetSpec();
     const stockSpec = buildStockSheetSpec();
     const payload = {
       exportedAt: formatDateTime(new Date().toISOString()),
       dateRangeLabel: getDateRangeLabel(),
       washRows: washSpec.rows,
       txRows: txSpec.rows,
+      hsToHlRows: hsToHlSpec.rows,
       stockRows: stockSpec.rows,
     };
 
@@ -1242,7 +1491,7 @@
           body: JSON.stringify(payload),
         });
         showToast(
-          `Đã gửi 3 bảng (${washSpec.rows.length} rửa xe, ${txSpec.rows.length} phiếu kho, ${stockSpec.rows.length} tồn kho) lên Google Trang tính!`
+          `Đã gửi 4 bảng (${washSpec.rows.length} rửa xe, ${txSpec.rows.length} phiếu kho, ${hsToHlSpec.rows.length} HS→HL, ${stockSpec.rows.length} tồn kho) lên Google Trang tính!`
         );
       } catch (err) {
         showToast(`Lỗi gửi sang Google Trang tính: ${err.message}`);
@@ -1439,6 +1688,9 @@
         break;
       case "inventory":
         renderInventoryPanel();
+        break;
+      case "hs-to-hl":
+        renderHsToHlPanel();
         break;
       case "cloud":
         renderCloudPanel();

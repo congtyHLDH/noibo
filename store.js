@@ -844,8 +844,9 @@
       saveLocal(STORAGE_KEYS.TRANSACTIONS, list);
 
       if ((record.txType === "import" || record.txType === "export") && record.itemId) {
-        const delta = record.txType === "import" ? record.quantity : -record.quantity;
-        if (record.division === "hoang-son") {
+        const isHsToHl = record.division === "hoang-son-to-hoang-long";
+        const delta = isHsToHl ? -record.quantity : record.txType === "import" ? record.quantity : -record.quantity;
+        if (record.division === "hoang-son" || isHsToHl) {
           const parts = this.getParts();
           const found = parts.find((x) => x.id === record.itemId);
           if (found) {
@@ -882,8 +883,13 @@
 
       let stockReverted = false;
       if (options?.revertStock !== false && target && (target.txType === "import" || target.txType === "export") && target.itemId) {
-        const revertDelta = target.txType === "import" ? -(Number(target.quantity) || 0) : Number(target.quantity) || 0;
-        if (target.division === "hoang-son") {
+        const isHsToHl = target.division === "hoang-son-to-hoang-long";
+        const revertDelta = isHsToHl
+          ? Number(target.quantity) || 0
+          : target.txType === "import"
+            ? -(Number(target.quantity) || 0)
+            : Number(target.quantity) || 0;
+        if (target.division === "hoang-son" || isHsToHl) {
           const found = this.getParts().find((x) => x.id === target.itemId);
           if (found) {
             const p = { ...found };

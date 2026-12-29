@@ -650,6 +650,51 @@ input:focus, select:focus, textarea:focus {
   padding: 0 10px;
   font-size: 0.82rem;
 }
+
+/* ================= HOÀNG SƠN -> BƠM KIM HOÀNG LONG ================= */
+.kpi-row-3 { grid-template-columns: repeat(3, 1fr); }
+.source-mode-toggle {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.checkbox-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-top: 8px;
+  cursor: pointer;
+}
+.checkbox-inline input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.computed-total-box {
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold-text);
+  font-size: 0.94rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+}
+.badge-hshl {
+  background: var(--gold-soft);
+  color: var(--gold-text);
+  border: 1px solid var(--gold);
+}
+@media (max-width: 900px) {
+  .kpi-row-3 { grid-template-columns: 1fr; }
+}
 .sql-preview {
   margin: 0;
   padding: 10px;
