@@ -92,8 +92,9 @@
         <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="cars">Xe đã rửa (Đức Hiếu)</button>
         <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="services">Quản lý Dịch vụ &amp; Giá</button>
         <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="parts">Up hàng Phụ tùng Hoàng Sơn</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="hoang-long">Kho &amp; Nhập hàng Bơm kim HL</button>
         <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="inventory">Nhập / Xuất hàng &amp; Đồ chăm sóc</button>
-        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="hs-to-hl">Hoàng Sơn → Bơm kim HL</button>
+        <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="invoice">Xuất Hóa Đơn</button>
         <button type="button" class="adm-tab" role="tab" aria-selected="false" data-tab="cloud">Đồng bộ Cloud &amp; Cài đặt</button>
       </nav>
 
@@ -150,8 +151,8 @@
             <button type="button" class="adm-btn adm-btn-primary" id="expAllXlsxBtn">Xuất Excel Tổng hợp 4 Sheet (.xlsx)</button>
             <button type="button" class="adm-btn adm-btn-outline" id="expWashXlsxBtn">Xe đã rửa (.xlsx)</button>
             <button type="button" class="adm-btn adm-btn-outline" id="expTxXlsxBtn">Nhập / Xuất (.xlsx)</button>
-            <button type="button" class="adm-btn adm-btn-outline" id="expHsToHlXlsxBtn">Hoàng Sơn → Hoàng Long (.xlsx)</button>
-            <button type="button" class="adm-btn adm-btn-outline" id="expStockXlsxBtn">Tồn kho (.xlsx)</button>
+            <button type="button" class="adm-btn adm-btn-outline" id="expHlXlsxBtn">Kho Bơm kim HL (.xlsx)</button>
+            <button type="button" class="adm-btn adm-btn-outline" id="expStockXlsxBtn">Tồn kho toàn bộ (.xlsx)</button>
             <button type="button" class="adm-btn adm-btn-outline" id="expJsonBackupBtn">Sao lưu (.json)</button>
             <label class="adm-btn adm-btn-outline file-btn">
               <span>Khôi phục (.json)</span>
@@ -168,8 +169,8 @@
               <select id="gsheetReportSelect" aria-label="Chọn bảng xuất sang Google Trang tính">
                 <option value="wash">Bảng Xe đã rửa &amp; Dịch vụ</option>
                 <option value="tx">Bảng Nhập / Xuất kho</option>
-                <option value="hs-to-hl">Bảng Hoàng Sơn → Bơm kim Hoàng Long</option>
-                <option value="stock">Bảng Tồn kho hiện tại</option>
+                <option value="hoang-long">Bảng Kho &amp; Nhập/Xuất Bơm kim HL</option>
+                <option value="stock">Bảng Tồn kho toàn hệ thống</option>
               </select>
               <button type="button" class="adm-btn adm-btn-import" id="openGoogleSheetBtn">Copy &amp; Mở Google Trang tính</button>
               <button type="button" class="adm-btn adm-btn-outline" id="pushGoogleSheetBtn">Đẩy thẳng lên Google Sheet công ty</button>
@@ -190,7 +191,7 @@
                 <option value="wash">Rửa xe &amp; Dịch vụ</option>
                 <option value="import">Nhập hàng vào kho</option>
                 <option value="export">Xuất hàng / Bán</option>
-                <option value="hs-to-hl">Hoàng Sơn → Bơm kim Hoàng Long</option>
+                <option value="hoang-long">Riêng Bơm kim Hoàng Long</option>
               </select>
             </div>
           </div>
@@ -593,126 +594,391 @@
         </div>
       </section>
 
-      <!-- TAB 6: NHẬP HÀNG CỦA HOÀNG SƠN CHO BƠM KIM HOÀNG LONG -->
-      <section class="adm-panel" id="panel-hs-to-hl">
+      <!-- TAB 6: KHO & NHẬP / XUẤT HÀNG RIÊNG CỦA BƠM KIM HOÀNG LONG -->
+      <section class="adm-panel" id="panel-hoang-long">
         <div class="kpi-row kpi-row-3">
           <div class="kpi-box">
-            <span class="kpi-lbl">Phiếu Hoàng Sơn → Hoàng Long</span>
-            <strong class="kpi-val" id="kpiHsHlCount">0</strong>
-            <span class="kpi-sub" id="kpiHsHlRangeNote">Toàn thời gian</span>
+            <span class="kpi-lbl">Tồn kho Bơm kim Hoàng Long</span>
+            <strong class="kpi-val" id="kpiHlStock">0</strong>
+            <span class="kpi-sub" id="kpiHlStockNote">0 mã linh kiện bơm kim</span>
           </div>
           <div class="kpi-box">
-            <span class="kpi-lbl">Tổng số lượng linh kiện đã cấp</span>
-            <strong class="kpi-val" id="kpiHsHlQty">0</strong>
-            <span class="kpi-sub">Phụ tùng / Bơm kim / Lọc dầu</span>
+            <span class="kpi-lbl">Nhập kho Bơm kim HL</span>
+            <strong class="kpi-val" id="kpiHlImportQty">0</strong>
+            <span class="kpi-sub" id="kpiHlImportCost">Tổng chi nhập: 0đ</span>
           </div>
           <div class="kpi-box">
-            <span class="kpi-lbl">Tổng giá trị hàng nhập cho Hoàng Long</span>
-            <strong class="kpi-val" id="kpiHsHlTotal">0đ</strong>
-            <span class="kpi-sub">Đối soát nội bộ Hoàng Sơn ↔ Hoàng Long</span>
+            <span class="kpi-lbl">Xuất / Lắp cho khách HL</span>
+            <strong class="kpi-val" id="kpiHlExportQty">0</strong>
+            <span class="kpi-sub" id="kpiHlExportRev">Doanh thu xuất: 0đ</span>
           </div>
         </div>
 
+        <!-- Form Up / Sửa linh kiện Bơm kim Hoàng Long (cấu trúc giống Hoàng Sơn) -->
         <div class="adm-card">
           <div class="card-head">
             <div>
-              <h3>Lập phiếu Nhập hàng từ Phụ tùng Hoàng Sơn cho Bơm kim Hoàng Long</h3>
-              <p class="muted">Chọn mặt hàng sẵn trong kho Phụ tùng Hoàng Sơn (có thể tự trừ tồn kho Hoàng Sơn) hoặc nhập tay mã linh kiện bơm kim / máy dầu đặt riêng.</p>
+              <h3 id="hlItemFormHeading">Up hàng / Thêm linh kiện vào Kho Bơm Kim Hoàng Long</h3>
+              <p class="muted">Quản lý kho riêng của <strong>Bơm Kim Cao Áp Hoàng Long (485 Vũ Văn Hiếu)</strong>: kim phun, bơm cao áp, van SCV/DRV, đầu béc, gioăng phớt — tách biệt hoàn toàn với kho Hoàng Sơn.</p>
             </div>
-            <div class="source-mode-toggle" id="hsHlModeToggle" role="tablist" aria-label="Nguồn mặt hàng">
-              <button type="button" class="date-preset-btn active" data-hshl-mode="catalog">Chọn từ kho Hoàng Sơn</button>
-              <button type="button" class="date-preset-btn" data-hshl-mode="manual">Nhập tay mã hàng mới</button>
-            </div>
+            <button type="button" class="text-muted-link" id="cancelHlEditBtn" hidden>Hủy sửa</button>
           </div>
 
-          <form id="hsToHlForm" class="adm-form">
-            <div id="hsHlCatalogFields">
-              <div class="field-group">
-                <label for="hsHlPartSelect">Chọn phụ tùng từ kho Hoàng Sơn *</label>
-                <select id="hsHlPartSelect"></select>
-              </div>
-              <label class="checkbox-inline" for="hsHlDeductStock">
-                <input type="checkbox" id="hsHlDeductStock" checked />
-                <span>Tự động trừ tồn kho Phụ tùng Hoàng Sơn (và tự hoàn tồn nếu xóa phiếu)</span>
-              </label>
-            </div>
-
-            <div id="hsHlManualFields" hidden>
-              <div class="form-row-2">
-                <div class="field-group">
-                  <label for="hsHlCustomName">Tên phụ tùng / Linh kiện bơm kim *</label>
-                  <input type="text" id="hsHlCustomName" placeholder="VD: Đầu béc Bosch DLLA150P2186 / Van SCV Denso" />
-                </div>
-                <div class="field-group">
-                  <label for="hsHlCustomCode">Mã hàng / Mã OEM (nếu có)</label>
-                  <input type="text" id="hsHlCustomCode" placeholder="VD: 0445110376" />
-                </div>
+          <form id="hlItemForm" class="adm-form">
+            <input type="hidden" id="editHlId" value="" />
+            <div class="upload-bar">
+              <img id="hlPreviewImg" src="./assets/diesel-injector.jpg" alt="Xem trước ảnh linh kiện bơm kim" class="part-thumb-lg" />
+              <div class="upload-fields">
+                <label class="adm-btn adm-btn-outline file-btn">
+                  <span>Chọn ảnh linh kiện từ máy</span>
+                  <input type="file" id="hlFileInput" accept="image/*" hidden />
+                </label>
+                <input type="url" id="hlImageUrl" placeholder="Hoặc dán link ảnh..." />
+                <span class="muted small-txt" id="hlUploadHint">Ảnh chọn từ máy sẽ tự nén nhẹ và lưu lên Supabase Storage khi đăng nhập Cloud.</span>
               </div>
             </div>
 
             <div class="form-row-3">
               <div class="field-group">
-                <label for="hsHlQty">Số lượng cấp cho Hoàng Long *</label>
-                <input type="number" id="hsHlQty" min="1" value="1" required />
+                <label for="hlName">Tên linh kiện / Phụ tùng bơm kim *</label>
+                <input type="text" id="hlName" placeholder="VD: Kim phun điện tử Bosch 0445110376" required />
               </div>
               <div class="field-group">
-                <label for="hsHlUnitPrice">Đơn giá nhập nội bộ (VNĐ) *</label>
-                <input type="number" id="hsHlUnitPrice" min="0" step="1000" value="0" required />
+                <label for="hlCode">Mã hàng / Mã OEM *</label>
+                <input type="text" id="hlCode" placeholder="VD: HL-BOSCH-376" required />
               </div>
               <div class="field-group">
-                <label>Thành tiền dự kiến</label>
-                <div class="computed-total-box" id="hsHlComputedTotal">0đ</div>
+                <label for="hlPrice">Đơn giá (VNĐ) *</label>
+                <input type="number" id="hlPrice" min="0" step="1000" placeholder="0 = Liên hệ báo giá" required />
               </div>
             </div>
 
-            <div class="form-row-2">
+            <div class="form-row-3">
               <div class="field-group">
-                <label for="hsHlVehicle">Dòng xe / Biển số áp dụng (tùy chọn)</label>
-                <input type="text" id="hsHlVehicle" placeholder="VD: Ford Ranger 14C-088.99 / Howo 14H-025.68" />
+                <label for="hlStockQty">Số lượng tồn ban đầu</label>
+                <input type="number" id="hlStockQty" min="0" value="5" />
               </div>
               <div class="field-group">
-                <label for="hsHlNote">Người giao / Người nhận / Ghi chú</label>
-                <input type="text" id="hsHlNote" placeholder="VD: Chị Thuyên giao · Thợ Hoàng Long nhận" />
+                <label for="hlCategory">Nhóm linh kiện bơm kim</label>
+                <select id="hlCategory">
+                  <option value="kim-phun">Kim phun điện tử (Bosch / Denso / Delphi)</option>
+                  <option value="bom-cao-ap">Bơm cao áp (CP1 / CP3 / CP4 / HP3)</option>
+                  <option value="van-cam-bien">Van SCV / DRV &amp; Cảm biến Rail</option>
+                  <option value="dau-bec-gioang">Đầu béc / Ty kim / Bộ gioăng phớt</option>
+                  <option value="khac">Phụ tùng &amp; vật tư máy dầu khác</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="hlStatus">Trạng thái kho</label>
+                <select id="hlStatus">
+                  <option value="Sẵn hàng">Sẵn hàng</option>
+                  <option value="Sắp hết">Sắp hết</option>
+                  <option value="Đặt hàng 1-2 ngày">Đặt hàng 1-2 ngày</option>
+                </select>
               </div>
             </div>
 
-            <button type="submit" class="adm-btn adm-btn-primary" id="submitHsToHlBtn">+ Ghi nhận phiếu Hoàng Sơn → Bơm kim Hoàng Long</button>
+            <div class="field-group">
+              <label for="hlCompat">Dòng xe tương thích / Ghi chú kỹ thuật</label>
+              <input type="text" id="hlCompat" placeholder="VD: Hyundai Porter H150, Kia K250, Ford Ranger, Howo..." />
+            </div>
+
+            <button type="submit" class="adm-btn adm-btn-primary" id="submitHlItemBtn">Lưu vào Kho Bơm Kim Hoàng Long</button>
           </form>
         </div>
 
+        <!-- Nhập / Xuất kho riêng của Bơm Kim Hoàng Long -->
+        <div class="adm-grid-2">
+          <div class="adm-card border-import">
+            <h3>Phiếu Nhập Hàng Bơm Kim Hoàng Long (+)</h3>
+            <p class="muted">Tăng tồn kho riêng của Hoàng Long và ghi nhận chi phí nhập linh kiện.</p>
+            <form id="hlImportForm" class="adm-form">
+              <div class="field-group">
+                <label for="hlImpItemSelect">Chọn linh kiện Hoàng Long cần nhập *</label>
+                <select id="hlImpItemSelect" required></select>
+              </div>
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label for="hlImpQty">Số lượng nhập *</label>
+                  <input type="number" id="hlImpQty" min="1" value="5" required />
+                </div>
+                <div class="field-group">
+                  <label for="hlImpUnitPrice">Đơn giá nhập (VNĐ)</label>
+                  <input type="number" id="hlImpUnitPrice" min="0" step="1000" value="0" />
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="hlImpNote">Nhà cung cấp / Hóa đơn / Ghi chú</label>
+                <input type="text" id="hlImpNote" placeholder="VD: Nhập lô kim Bosch Hà Nội - HĐ #108" />
+              </div>
+              <button type="submit" class="adm-btn adm-btn-import">+ Xác nhận Nhập kho Hoàng Long</button>
+            </form>
+          </div>
+
+          <div class="adm-card border-export">
+            <h3>Phiếu Xuất / Lắp cho khách Hoàng Long (-)</h3>
+            <p class="muted">Trừ tồn kho Hoàng Long, ghi doanh thu và có thể bấm xuất Hóa đơn ngay.</p>
+            <form id="hlExportForm" class="adm-form">
+              <div class="field-group">
+                <label for="hlExpItemSelect">Chọn linh kiện xuất kho *</label>
+                <select id="hlExpItemSelect" required></select>
+              </div>
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label for="hlExpQty">Số lượng xuất *</label>
+                  <input type="number" id="hlExpQty" min="1" value="1" required />
+                </div>
+                <div class="field-group">
+                  <label for="hlExpUnitPrice">Đơn giá bán / lắp (VNĐ) *</label>
+                  <input type="number" id="hlExpUnitPrice" min="0" step="1000" required />
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="hlExpNote">Khách hàng / Biển số xe / Gara</label>
+                <input type="text" id="hlExpNote" placeholder="VD: Ford Ranger 14C-088.99 - Anh Tuấn" />
+              </div>
+              <button type="submit" class="adm-btn adm-btn-primary">- Xác nhận Xuất kho Hoàng Long</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Danh sách Kho linh kiện Hoàng Long -->
         <div class="adm-card">
           <div class="card-head">
-            <div>
-              <h4>Lịch sử hàng Hoàng Sơn nhập cho Bơm kim Hoàng Long</h4>
-              <p class="muted small-txt">Tự đồng bộ Cloud Supabase và tách sheet riêng khi xuất Excel / Google Trang tính.</p>
-            </div>
+            <h4>Danh sách Kho Linh Kiện Bơm Kim Hoàng Long</h4>
             <div class="inline-filters">
-              <input type="search" id="hsHlSearchInput" placeholder="Tìm tên hàng, mã, biển số..." />
-              <button type="button" class="adm-btn adm-btn-outline btn-xs" id="expHsHlLocalBtn">Xuất Excel (.xlsx)</button>
-              <button type="button" class="adm-btn adm-btn-import btn-xs" id="gsheetHsHlBtn">Copy sang Google Sheet</button>
+              <input type="search" id="adminHlSearch" placeholder="Lọc theo tên hoặc mã OEM..." />
+              <button type="button" class="adm-btn adm-btn-outline btn-xs" id="expHlLocalXlsxBtn">Xuất Excel (.xlsx)</button>
+              <button type="button" class="adm-btn adm-btn-import btn-xs" id="gsheetHlBtn">Copy Google Sheet</button>
+              <button type="button" class="text-muted-link" id="resetHlItemsBtn">Khôi phục mẫu</button>
             </div>
           </div>
           <div class="table-wrap">
             <table class="adm-table">
               <thead>
                 <tr>
-                  <th>Thời gian</th>
+                  <th>Ảnh</th>
                   <th>Mã hàng</th>
-                  <th>Tên phụ tùng / Linh kiện</th>
-                  <th>SL</th>
+                  <th>Tên linh kiện</th>
                   <th>Đơn giá</th>
-                  <th>Thành tiền</th>
-                  <th>Xe / Ghi chú</th>
-                  <th></th>
+                  <th>Tồn kho</th>
+                  <th>Thao tác</th>
                 </tr>
               </thead>
-              <tbody id="hsToHlHistoryBody"></tbody>
+              <tbody id="adminHlItemsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Nhật ký Nhập / Xuất riêng Bơm kim Hoàng Long -->
+        <div class="adm-card">
+          <div class="card-head">
+            <h4>Lịch sử Nhập / Xuất kho Bơm Kim Hoàng Long</h4>
+            <span class="muted small-txt">Bấm <strong>Hóa đơn</strong> trên từng dòng để mở sẵn tờ hóa đơn in / xuất PDF hoặc Excel.</span>
+          </div>
+          <div class="table-wrap">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Loại</th>
+                  <th>Mã &amp; Tên linh kiện</th>
+                  <th>SL</th>
+                  <th>Thành tiền</th>
+                  <th>Ghi chú</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="hlTxHistoryBody"></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- TAB 7: SUPABASE CLOUD SYNC (STEP 2) & SECURITY -->
+      <!-- TAB 7: XUẤT HÓA ĐƠN / PHIẾU THANH TOÁN (CẢ 3 ĐƠN VỊ) -->
+      <section class="adm-panel" id="panel-invoice">
+        <div class="invoice-workspace">
+          <!-- Left: Invoice Builder Form -->
+          <div class="adm-card invoice-builder-col">
+            <div class="card-head">
+              <div>
+                <h3>Lập Hóa Đơn / Phiếu Thanh Toán</h3>
+                <p class="muted">Dùng chung cho cả 3 đơn vị (Hoàng Long, Hoàng Sơn, Đức Hiếu). Thêm nhiều dòng hàng hoặc dịch vụ, in khổ A5/A4, khổ nhiệt 80mm hoặc xuất file Excel (.xlsx).</p>
+              </div>
+              <button type="button" class="text-muted-link" id="resetInvoiceBtn">Tạo hóa đơn mới</button>
+            </div>
+
+            <div class="adm-form">
+              <div class="form-row-3">
+                <div class="field-group">
+                  <label for="invDivisionSelect">Đơn vị xuất hóa đơn</label>
+                  <select id="invDivisionSelect">
+                    <option value="hoang-long">Bơm Kim Cao Áp Hoàng Long (485 Vũ Văn Hiếu)</option>
+                    <option value="hoang-son">Phụ Tùng Ô Tô Hoàng Sơn (83 QL18)</option>
+                    <option value="duc-hieu">AUTO Đức Hiếu — Chăm Sóc Xe (751 QL18)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="invNumberInput">Số hóa đơn / Phiếu</label>
+                  <input type="text" id="invNumberInput" />
+                </div>
+                <div class="field-group">
+                  <label for="invDateInput">Ngày lập</label>
+                  <input type="date" id="invDateInput" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label for="invCustomerName">Tên khách hàng / Gara</label>
+                  <input type="text" id="invCustomerName" placeholder="VD: Anh Hùng / Gara Minh Phát" />
+                </div>
+                <div class="field-group">
+                  <label for="invCustomerPhone">Số điện thoại khách</label>
+                  <input type="tel" id="invCustomerPhone" placeholder="VD: 0912.345.678" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label for="invVehicleInput">Biển số / Dòng xe</label>
+                  <input type="text" id="invVehicleInput" placeholder="VD: 14C-088.99 · Ford Ranger" />
+                </div>
+                <div class="field-group">
+                  <label for="invPaymentMethod">Hình thức thanh toán</label>
+                  <select id="invPaymentMethod">
+                    <option value="Tiền mặt">Tiền mặt</option>
+                    <option value="Chuyển khoản ngân hàng">Chuyển khoản ngân hàng</option>
+                    <option value="Công nợ gara / doanh nghiệp">Công nợ gara / doanh nghiệp</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="inv-quick-add-box">
+                <label for="invQuickCatalogSelect">Thêm nhanh hàng / dịch vụ từ kho (3 đơn vị)</label>
+                <div class="inv-quick-row">
+                  <select id="invQuickCatalogSelect"></select>
+                  <button type="button" class="adm-btn adm-btn-outline btn-xs" id="invAddFromCatalogBtn">+ Thêm vào hóa đơn</button>
+                  <button type="button" class="adm-btn adm-btn-outline btn-xs" id="invAddBlankLineBtn">+ Dòng tự nhập</button>
+                </div>
+              </div>
+
+              <div class="inv-lines-wrap">
+                <div class="inv-lines-head">
+                  <strong>Chi tiết hạng mục hóa đơn</strong>
+                  <span class="muted small-txt">Sửa trực tiếp tên, ĐVT, số lượng &amp; đơn giá bên dưới</span>
+                </div>
+                <div id="invLinesContainer" class="inv-lines-list"></div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label for="invDiscountInput">Giảm giá / Chiết khấu (VNĐ)</label>
+                  <input type="number" id="invDiscountInput" min="0" step="1000" value="0" />
+                </div>
+                <div class="field-group">
+                  <label for="invVatSelect">Thuế GTGT (VAT)</label>
+                  <select id="invVatSelect">
+                    <option value="0">Không tính VAT (0%)</option>
+                    <option value="8">VAT 8%</option>
+                    <option value="10">VAT 10%</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label for="invNoteInput">Chế độ bảo hành / Ghi chú chân hóa đơn</label>
+                <input type="text" id="invNoteInput" placeholder="VD: Bảo hành kỹ thuật 06 tháng · Cảm ơn Quý khách!" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Live Printable Invoice Preview -->
+          <div class="invoice-preview-col">
+            <div class="card-head">
+              <div>
+                <h3>Xem trước &amp; Xuất Hóa Đơn</h3>
+                <p class="muted small-txt">Chọn khổ giấy rồi bấm In / Lưu PDF hoặc tải về file Excel.</p>
+              </div>
+              <div class="source-mode-toggle" id="invPaperToggle">
+                <button type="button" class="date-preset-btn active" data-inv-paper="a5">Khổ A5 / A4</button>
+                <button type="button" class="date-preset-btn" data-inv-paper="80mm">Khổ nhiệt 80mm</button>
+              </div>
+            </div>
+
+            <div class="export-grid inv-action-bar">
+              <button type="button" class="adm-btn adm-btn-primary" id="printInvoiceBtn">In Hóa Đơn / Lưu PDF</button>
+              <button type="button" class="adm-btn adm-btn-outline" id="exportInvoiceXlsxBtn">Xuất Hóa Đơn (.xlsx)</button>
+              <button type="button" class="adm-btn adm-btn-import" id="copyInvoiceZaloBtn">Copy gửi Zalo</button>
+            </div>
+
+            <div class="invoice-sheet-stage">
+              <div class="invoice-paper paper-a5" id="invoicePrintArea" role="region" aria-label="Bản xem trước hóa đơn">
+                <div class="inv-doc-header">
+                  <img src="./assets/logos/hldh-main.png" alt="Logo Công ty Cổ phần Hoàng Long Đức Hiếu" class="inv-doc-logo" />
+                  <div class="inv-doc-company">
+                    <strong>CÔNG TY CỔ PHẦN HOÀNG LONG ĐỨC HIẾU</strong>
+                    <div id="invPrevBranch">Bơm Kim Cao Áp Hoàng Long</div>
+                    <div id="invPrevAddress">Đ/c: 485 Vũ Văn Hiếu, Hà Tu, Quảng Ninh</div>
+                    <div id="invPrevHotline">Hotline / Zalo: 0398.533.566</div>
+                  </div>
+                </div>
+
+                <div class="inv-doc-title-block">
+                  <h4>HÓA ĐƠN THANH TOÁN / PHIẾU BÀN GIAO</h4>
+                  <div class="inv-doc-meta">
+                    <span>Số: <strong id="invPrevNumber">HLDH-001</strong></span>
+                    <span>Ngày: <strong id="invPrevDate">29/12/2026</strong></span>
+                  </div>
+                </div>
+
+                <div class="inv-doc-customer">
+                  <div><span>Khách hàng / Gara:</span> <strong id="invPrevCustomer">Khách lẻ</strong></div>
+                  <div><span>SĐT:</span> <strong id="invPrevPhone">—</strong></div>
+                  <div><span>Biển số / Xe:</span> <strong id="invPrevVehicle">—</strong></div>
+                  <div><span>Thanh toán:</span> <strong id="invPrevPay">Tiền mặt</strong></div>
+                </div>
+
+                <table class="inv-doc-table">
+                  <thead>
+                    <tr>
+                      <th style="width:36px;">STT</th>
+                      <th>Hạng mục / Linh kiện</th>
+                      <th style="width:52px;">SL</th>
+                      <th class="num" style="width:94px;">Đơn giá</th>
+                      <th class="num" style="width:104px;">Thành tiền</th>
+                    </tr>
+                  </thead>
+                  <tbody id="invPrevRows"></tbody>
+                </table>
+
+                <div class="inv-doc-totals">
+                  <div class="inv-tot-row"><span>Tạm tính:</span><strong id="invPrevSubtotal">0đ</strong></div>
+                  <div class="inv-tot-row" id="invPrevDiscountRow" hidden><span>Chiết khấu / Giảm:</span><strong id="invPrevDiscount">-0đ</strong></div>
+                  <div class="inv-tot-row" id="invPrevVatRow" hidden><span>Thuế VAT (<span id="invPrevVatPct">0</span>%):</span><strong id="invPrevVat">0đ</strong></div>
+                  <div class="inv-tot-row grand"><span>TỔNG THANH TOÁN:</span><strong id="invPrevGrandTotal">0đ</strong></div>
+                  <div class="inv-words-line"><em>Bằng chữ: <span id="invPrevWords">Không đồng</span></em></div>
+                </div>
+
+                <div class="inv-doc-note" id="invPrevNote">Cảm ơn Quý khách đã tin tưởng Công ty Cổ phần Hoàng Long Đức Hiếu!</div>
+
+                <div class="inv-doc-signs">
+                  <div>
+                    <strong>Khách hàng</strong>
+                    <span>(Ký, ghi rõ họ tên)</span>
+                  </div>
+                  <div>
+                    <strong>Đại diện xưởng</strong>
+                    <span>(Ký, đóng dấu)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 8: SUPABASE CLOUD SYNC (STEP 2) & SECURITY -->
       <section class="adm-panel" id="panel-cloud">
         <div class="adm-grid-2">
           <div class="adm-card">

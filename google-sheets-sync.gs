@@ -44,13 +44,13 @@ function doPost(e) {
 
     writeFormattedSheet_(
       ss,
-      "Hoàng Sơn -> Hoàng Long",
-      "PHIẾU NHẬP HÀNG HOÀNG SƠN CHO BƠM KIM HOÀNG LONG",
-      "Kỳ báo cáo: " + rangeLabel + " · Đồng bộ lúc: " + exportedAt,
-      ["Thời gian", "Mã hàng", "Tên phụ tùng / Linh kiện", "Số lượng", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)", "Dòng xe / Biển số", "Ghi chú giao nhận"],
-      payload.hsToHlRows || [],
-      [4, 5, 6],
-      [4, 6]
+      "Kho Bơm kim HL",
+      "KHO LINH KIỆN & PHỤ TÙNG BƠM KIM CAO ÁP HOÀNG LONG",
+      "Cập nhật lúc: " + exportedAt,
+      ["Mã hàng", "Tên linh kiện", "Nhóm", "Đơn giá (VNĐ)", "Tồn kho", "Trạng thái", "Dòng xe tương thích"],
+      payload.hlStockRows || [],
+      [4, 5],
+      [5]
     );
 
     writeFormattedSheet_(

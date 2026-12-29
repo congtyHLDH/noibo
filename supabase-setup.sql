@@ -99,6 +99,37 @@ create policy "tx_admin_update" on public.hldh_transactions for update to authen
 create policy "tx_admin_delete" on public.hldh_transactions for delete to authenticated using ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' );
 
 -- ============================================================================
+-- BẢNG KHO LINH KIỆN & NHẬP HÀNG RIÊNG CỦA BƠM KIM HOÀNG LONG (Admin-only)
+-- ============================================================================
+create table if not exists public.hldh_hl_items (
+  id text primary key,
+  name text not null,
+  code text not null,
+  price bigint not null default 0 check (price >= 0),
+  stock_qty integer not null default 0 check (stock_qty >= 0),
+  category text not null default 'kim-phun',
+  status text not null default 'Sẵn hàng',
+  compat text not null default '',
+  image text not null default './assets/diesel-injector.jpg',
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_hldh_hl_items_code on public.hldh_hl_items (code);
+create index if not exists idx_hldh_hl_items_updated_at on public.hldh_hl_items (updated_at desc);
+
+grant select, insert, update, delete on public.hldh_hl_items to authenticated;
+alter table public.hldh_hl_items enable row level security;
+
+drop policy if exists "hl_items_admin_select" on public.hldh_hl_items;
+create policy "hl_items_admin_select" on public.hldh_hl_items for select to authenticated using ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' );
+drop policy if exists "hl_items_admin_insert" on public.hldh_hl_items;
+create policy "hl_items_admin_insert" on public.hldh_hl_items for insert to authenticated with check ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' );
+drop policy if exists "hl_items_admin_update" on public.hldh_hl_items;
+create policy "hl_items_admin_update" on public.hldh_hl_items for update to authenticated using ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' ) with check ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' );
+drop policy if exists "hl_items_admin_delete" on public.hldh_hl_items;
+create policy "hl_items_admin_delete" on public.hldh_hl_items for delete to authenticated using ( ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin' );
+
+-- ============================================================================
 -- SUPABASE STORAGE BUCKET: ẢNH PHỤ TÙNG HOÀNG SƠN (tối đa 2MB, ảnh WebP/JPG/PNG)
 -- ============================================================================
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

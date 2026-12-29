@@ -10,6 +10,7 @@
     THEME: "hldh_theme_v3",
     PIN: "hldh_admin_pin_v4",
     PARTS: "hldh_parts_v3",
+    HL_ITEMS: "hldh_hl_items_v1",
     CARE_PRODUCTS: "hldh_care_products_v3",
     SERVICES: "hldh_services_v3",
     TRANSACTIONS: "hldh_transactions_v3",
@@ -234,6 +235,61 @@
     "than-vo": "Thân vỏ & Đèn",
     "may-dau": "Phụ tùng máy dầu / Bơm kim",
   };
+
+  const HL_CAT_NAMES = {
+    "kim-phun": "Kim phun điện tử (Bosch / Denso / Delphi)",
+    "bom-cao-ap": "Bơm cao áp (CP1 / CP3 / CP4 / HP3)",
+    "van-cam-bien": "Van SCV / DRV & Cảm biến Rail",
+    "dau-bec-gioang": "Đầu béc / Ty kim / Bộ gioăng phớt",
+    "khac": "Phụ tùng & vật tư máy dầu khác",
+  };
+
+  const DEFAULT_HL_ITEMS = [
+    {
+      id: "hl_item_1",
+      name: "Kim phun điện tử Bosch Common Rail 0445110",
+      code: "HL-BOSCH-110",
+      price: 3850000,
+      stockQty: 6,
+      category: "kim-phun",
+      status: "Sẵn hàng",
+      compat: "Hyundai Porter H150, Kia K200/K250, Santafe dầu",
+      image: "./assets/diesel-injector.jpg",
+    },
+    {
+      id: "hl_item_2",
+      name: "Van điều áp bơm cao áp SCV Denso chính hãng",
+      code: "HL-SCV-294200",
+      price: 1650000,
+      stockQty: 8,
+      category: "van-cam-bien",
+      status: "Sẵn hàng",
+      compat: "Toyota Fortuner, Hilux, Mitsubishi Triton, Isuzu D-Max",
+      image: "./assets/diesel-pump.jpg",
+    },
+    {
+      id: "hl_item_3",
+      name: "Đầu béc phun dầu DLLA150P2186 (Bosch)",
+      code: "HL-DLLA-2186",
+      price: 680000,
+      stockQty: 12,
+      category: "dau-bec-gioang",
+      status: "Sẵn hàng",
+      compat: "Xe tải nhẹ & bán tải máy dầu Common Rail",
+      image: "./assets/diesel-injector.jpg",
+    },
+    {
+      id: "hl_item_4",
+      name: "Bộ gioăng phớt đại tu bơm cao áp CP3 / CP4",
+      code: "HL-SEAL-CP34",
+      price: 490000,
+      stockQty: 10,
+      category: "dau-bec-gioang",
+      status: "Sẵn hàng",
+      compat: "Bơm cao áp Bosch CP1, CP3, CP4",
+      image: "./assets/diesel-pump.jpg",
+    },
+  ];
 
   // ================= LOCAL & BROADCAST HELPERS =================
   const memCache = new Map();
@@ -576,8 +632,10 @@
     DIESEL_SYMPTOMS,
     CARE_CAT_NAMES,
     PART_CAT_NAMES,
+    HL_CAT_NAMES,
     DEFAULT_SERVICES,
     DEFAULT_PARTS,
+    DEFAULT_HL_ITEMS,
     DEFAULT_CARE_PRODUCTS,
 
     getTheme() {
@@ -619,6 +677,7 @@
     },
 
     getParts() { return loadLocal(STORAGE_KEYS.PARTS, DEFAULT_PARTS); },
+    getHlItems() { return loadLocal(STORAGE_KEYS.HL_ITEMS, DEFAULT_HL_ITEMS); },
     getCareProducts() { return loadLocal(STORAGE_KEYS.CARE_PRODUCTS, DEFAULT_CARE_PRODUCTS); },
     getServices() {
       const list = loadLocal(STORAGE_KEYS.SERVICES, DEFAULT_SERVICES);
@@ -655,6 +714,14 @@
       if (options.includeTransactions && getCloudSession()) {
         const txRows = await supaFetch("hldh_transactions", { query: "?select=*&order=created_at.desc&limit=200", requireAuth: true });
         saveLocal(STORAGE_KEYS.TRANSACTIONS, txRows.map(mapTxFromDB));
+        try {
+          const hlRows = await supaFetch("hldh_hl_items", { query: "?select=*&order=updated_at.desc", requireAuth: true });
+          if (hlRows.length > 0 || localStorage.getItem(STORAGE_KEYS.HL_ITEMS) !== null) {
+            saveLocal(STORAGE_KEYS.HL_ITEMS, hlRows.map(mapPartFromDB));
+          }
+        } catch {
+          // Gracefully keep local HL warehouse cache if table is unavailable
+        }
       }
 
       notifyChange("cloud");
@@ -668,6 +735,7 @@
       if (!getCloudSession()) throw new Error("Vui lòng đăng nhập Tài khoản Quản trị Supabase trước khi đẩy dữ liệu.");
 
       const parts = this.getParts().map(mapPartToDB);
+      const hlItems = this.getHlItems().map(mapPartToDB);
       const care = this.getCareProducts().map(mapCareToDB);
       const svcs = this.getServices().map(mapServiceToDB);
       const txs = this.getTransactions().map(mapTxToDB);
@@ -680,6 +748,19 @@
           body: parts,
           requireAuth: true,
         });
+      }
+      if (hlItems.length) {
+        try {
+          await supaFetch("hldh_hl_items", {
+            method: "POST",
+            query: "?on_conflict=id",
+            prefer: "resolution=merge-duplicates",
+            body: hlItems,
+            requireAuth: true,
+          });
+        } catch {
+          // Ignore if hldh_hl_items unavailable
+        }
       }
       if (care.length) {
         await supaFetch("hldh_care_products", {
@@ -708,7 +789,54 @@
           requireAuth: true,
         });
       }
-      return { parts: parts.length, care: care.length, services: svcs.length, transactions: txs.length };
+      return { parts: parts.length, hlItems: hlItems.length, care: care.length, services: svcs.length, transactions: txs.length };
+    },
+
+    // CRUD: Bơm Kim Hoàng Long Independent Warehouse Items
+    async upsertHlItem(item) {
+      const list = this.getHlItems();
+      const idx = list.findIndex((p) => p.id === item.id);
+      if (idx !== -1) list[idx] = item;
+      else list.unshift(item);
+
+      const saved = saveLocal(STORAGE_KEYS.HL_ITEMS, list);
+      if (!saved) throw new Error("Bộ nhớ trình duyệt đầy, hãy chọn ảnh nhẹ hơn.");
+      broadcastUpdate("hl_items");
+
+      const sync = await tryCloudWrite(() =>
+        supaFetch("hldh_hl_items", {
+          method: "POST",
+          query: "?on_conflict=id",
+          prefer: "resolution=merge-duplicates",
+          body: mapPartToDB(item),
+          requireAuth: true,
+        })
+      );
+      return { item, ...sync };
+    },
+
+    async deleteHlItem(id) {
+      const list = this.getHlItems().filter((p) => p.id !== id);
+      saveLocal(STORAGE_KEYS.HL_ITEMS, list);
+      broadcastUpdate("hl_items");
+
+      return tryCloudWrite(() =>
+        supaFetch("hldh_hl_items", { method: "DELETE", query: `?id=eq.${encodeURIComponent(id)}`, requireAuth: true })
+      );
+    },
+
+    async resetHlItems() {
+      saveLocal(STORAGE_KEYS.HL_ITEMS, DEFAULT_HL_ITEMS);
+      broadcastUpdate("hl_items");
+      return tryCloudWrite(() =>
+        supaFetch("hldh_hl_items", {
+          method: "POST",
+          query: "?on_conflict=id",
+          prefer: "resolution=merge-duplicates",
+          body: DEFAULT_HL_ITEMS.map(mapPartToDB),
+          requireAuth: true,
+        })
+      );
     },
 
     // CRUD: Hoàng Sơn Parts
@@ -844,9 +972,8 @@
       saveLocal(STORAGE_KEYS.TRANSACTIONS, list);
 
       if ((record.txType === "import" || record.txType === "export") && record.itemId) {
-        const isHsToHl = record.division === "hoang-son-to-hoang-long";
-        const delta = isHsToHl ? -record.quantity : record.txType === "import" ? record.quantity : -record.quantity;
-        if (record.division === "hoang-son" || isHsToHl) {
+        const delta = record.txType === "import" ? record.quantity : -record.quantity;
+        if (record.division === "hoang-son") {
           const parts = this.getParts();
           const found = parts.find((x) => x.id === record.itemId);
           if (found) {
@@ -854,6 +981,15 @@
             p.stockQty = Math.max(0, (Number(p.stockQty) || 0) + delta);
             p.status = p.stockQty === 0 ? "Đặt hàng 1-2 ngày" : p.stockQty <= 2 ? "Sắp hết" : "Sẵn hàng";
             await this.upsertPart(p);
+          }
+        } else if (record.division === "hoang-long") {
+          const hlList = this.getHlItems();
+          const found = hlList.find((x) => x.id === record.itemId);
+          if (found) {
+            const p = { ...found };
+            p.stockQty = Math.max(0, (Number(p.stockQty) || 0) + delta);
+            p.status = p.stockQty === 0 ? "Đặt hàng 1-2 ngày" : p.stockQty <= 2 ? "Sắp hết" : "Sẵn hàng";
+            await this.upsertHlItem(p);
           }
         } else if (record.division === "duc-hieu") {
           const prods = this.getCareProducts();
@@ -883,19 +1019,23 @@
 
       let stockReverted = false;
       if (options?.revertStock !== false && target && (target.txType === "import" || target.txType === "export") && target.itemId) {
-        const isHsToHl = target.division === "hoang-son-to-hoang-long";
-        const revertDelta = isHsToHl
-          ? Number(target.quantity) || 0
-          : target.txType === "import"
-            ? -(Number(target.quantity) || 0)
-            : Number(target.quantity) || 0;
-        if (target.division === "hoang-son" || isHsToHl) {
+        const revertDelta = target.txType === "import" ? -(Number(target.quantity) || 0) : Number(target.quantity) || 0;
+        if (target.division === "hoang-son") {
           const found = this.getParts().find((x) => x.id === target.itemId);
           if (found) {
             const p = { ...found };
             p.stockQty = Math.max(0, (Number(p.stockQty) || 0) + revertDelta);
             p.status = p.stockQty === 0 ? "Đặt hàng 1-2 ngày" : p.stockQty <= 2 ? "Sắp hết" : "Sẵn hàng";
             await this.upsertPart(p);
+            stockReverted = true;
+          }
+        } else if (target.division === "hoang-long") {
+          const found = this.getHlItems().find((x) => x.id === target.itemId);
+          if (found) {
+            const p = { ...found };
+            p.stockQty = Math.max(0, (Number(p.stockQty) || 0) + revertDelta);
+            p.status = p.stockQty === 0 ? "Đặt hàng 1-2 ngày" : p.stockQty <= 2 ? "Sắp hết" : "Sẵn hàng";
+            await this.upsertHlItem(p);
             stockReverted = true;
           }
         } else if (target.division === "duc-hieu") {
@@ -987,6 +1127,7 @@
         exportedAt: new Date().toISOString(),
         company: "Công ty Cổ phần Hoàng Long Đức Hiếu",
         parts: this.getParts(),
+        hlItems: this.getHlItems(),
         careProducts: this.getCareProducts(),
         services: this.getServices(),
         transactions: this.getTransactions(),
@@ -996,6 +1137,7 @@
     async restoreFullBackup(payload) {
       if (!payload || typeof payload !== "object") throw new Error("Tệp sao lưu không hợp lệ.");
       if (Array.isArray(payload.parts)) saveLocal(STORAGE_KEYS.PARTS, payload.parts);
+      if (Array.isArray(payload.hlItems)) saveLocal(STORAGE_KEYS.HL_ITEMS, payload.hlItems);
       if (Array.isArray(payload.careProducts)) saveLocal(STORAGE_KEYS.CARE_PRODUCTS, payload.careProducts);
       if (Array.isArray(payload.services)) saveLocal(STORAGE_KEYS.SERVICES, payload.services);
       if (Array.isArray(payload.transactions)) saveLocal(STORAGE_KEYS.TRANSACTIONS, payload.transactions);
