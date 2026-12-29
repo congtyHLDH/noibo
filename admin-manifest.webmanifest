@@ -10,10 +10,16 @@
   "lang": "vi",
   "icons": [
     {
-      "src": "./assets/logos/hldh-main.png",
-      "sizes": "256x156",
+      "src": "./assets/icons/admin-icon-180.png?v=2",
+      "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/admin-icon-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
